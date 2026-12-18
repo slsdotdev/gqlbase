@@ -1,5 +1,52 @@
 # @gqlbase/plugins
 
+## 0.5.0
+
+### Minor Changes
+
+- a79c715: **Breaking.** The dsqlbase plugins now generate a schema for dsqlbase 0.3. Upgrade `dsqlbase`, `@dsqlbase/core` and `@dsqlbase/migration` to `^0.3` along with this release.
+
+  - **Tenancy is enforced with row policies.** Tenancy scopes and `@scope` are unchanged. Each table in a scope with claims is now a plain `table()` rather than `<scope>Scope.table()`. Its claim columns are `.readOnly().$onCreate(() => sql.claim("<claim>"))`. The table gets two policies: a restrictive `<scope>_isolation`, which matches every claim column against the request's claims, and a permissive `<scope>_access`. Derive clients with `$withClaims(...)` instead of `$identityClaims(...)`. Read across tenants with `createClient({ policies: { bypass: true } })` instead of `tenancy: { enforce: false }`. A caller missing a claim now sees no rows instead of getting an error. A claim field that declares `@default(onCreate:)` now throws. The tables and columns do not change, so no migration runs.
+  - **Every interface and union whose members are all dsqlbase tables is now a `union()`**, except `Node`, even when no relation targets it. Its shape is `union("<alias>", { members, columns })`, where `columns` holds the fields every member stores the same way. A relation into it uses a shared column when there is one.
+  - **Relation keys are `guid("<col>")`.** dsqlbase now names their ids through the relations. A tenancy claim is a `guid()` only in tables where it keys a node. In other tables it reads back as a raw uuid.
+  - **`@embedded` is removed**, because dsqlbase no longer has `embedded()`. A field of that type is now one `jsonb` document (`record()`). An existing table needs a new column, a backfill and a switch.
+  - **`@sortable` is removed**, and so is ordering by the members of an object field.
+  - **`<Type>FieldFilterInput` now has `exists` only.** The nested `where` on an object field's members is gone, since no backend can run it.
+  - Rows from dsqlbase carry `__meta` and `__type`, formerly `$$meta` and `$$key`. A `node` resolver now returns `{ ...row, __typename: row.__meta.__typename }`.
+
+  Read more: [Configuration → Migrating to dsqlbase 0.3](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/configuration.md#migrating-to-dsqlbase-03), [Tenancy → Database](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/tenancy.md#database), [dsqlbase → Polymorphic relations](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/dsqlbase.md#polymorphic-relations), [Models → Object fields](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/models.md#object-fields).
+
+- d9cb114: **Breaking.** Generated per-type helper types are now named `<Type>$<Part>`, so they can no longer clash with your schema's own types. Before, a schema that declared `enum ProductSource` next to a `Product` model, or `type PostFull`, failed to transform.
+
+  - `schema.types.ts`: `PostOwnFields` → `Post$OwnFields`, `PostRelations` → `Post$Relations`, `PostFull` → `Post$Full`.
+  - `appsync/middy-appsync.types.ts`: `PostSource` → `Post$Source`.
+
+  Rename the imports in your code. A find-and-replace on each suffix is enough. `Maybe`, `Scalars` and the resolver utilities (`WithTypename`, `WithRequiredTypename`, `WithOptional`, `Override`) keep their names and still throw when your schema declares them.
+
+  Plugin authors can now extend `ResolverTypesGeneratorBase` from `@gqlbase/core/plugins` to generate resolver types for another runtime. `isComputed` and `ResolverDirective` are exported from the same module.
+
+  Read more: [Configuration → Migrating generated part names](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/configuration.md#migrating-generated-part-names), [Configuration → Schema types](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/configuration.md#schema-types), [AppSync → AppSync types](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/appsync.md#appsync-types).
+
+- d9cb114: New `graphQLYogaPlugin` (`gqlbase/plugins/yoga`) generates resolver builders for serving the schema with graphql-yoga:
+
+  - `yoga/resolvers.ts` has the same API types as the AppSync resolver types, under the schema's names, plus a `Definition` of every typed field. It exports the builders `object`, `query`, `mutation` and `subscription`, which have the names `@middy-appsync/graphql` uses and GraphQL's `(source, args, context, info)` handler signature. `defineResolvers(...)` merges the resolver maps with `mergeResolvers` from `@graphql-tools/merge`, for `createSchema`.
+  - Declare your context type by augmenting the generated `Context` interface (`declare module "./generated/yoga/resolvers.js"`).
+  - Unions and interfaces take an optional `__resolveType(value, context, info)`. Without one, the value's `__typename` decides. Unlike the AppSync types, their values do not require `__typename`, so a resolver can return a stored row as it is and let `__resolveType` identify it.
+  - `yoga/scalars.ts` implements the schema's scalars with `graphql-scalars`. They validate input but pass resolvers the value the client sent: a `DateTime` stays a string, as the schema types, Zod and dsqlbase see it. Map custom scalars with `scalars: { Currency: "CurrencyResolver" }`.
+
+  `@computed` now works with either resolver plugin, or both. Install `graphql-yoga`, `graphql-scalars` and `@graphql-tools/merge` in the project that uses the output.
+
+  Read more: [GraphQL Yoga](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/yoga.md), [Scalars](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/scalars.md), [Install](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/install.md).
+
+### Patch Changes
+
+- Updated dependencies [a79c715]
+- Updated dependencies [bc22ab2]
+- Updated dependencies [d9cb114]
+- Updated dependencies [d9cb114]
+  - @gqlbase/core@0.5.0
+  - @gqlbase/shared@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
