@@ -168,4 +168,16 @@ describe("polymorphic relations", () => {
 
     expect(result.errors?.[0]?.message).toBeDefined();
   });
+
+  it("reads a union of its members directly, by the fields they share", async () => {
+    const rows = await dsql.mediaSubjects.findMany({
+      where: { name: { in: ["Stone Fruit", "Riverside Market"] } },
+      orderBy: { name: "asc" },
+    });
+
+    expect(rows.map((row) => [row.__type, row.__meta.__typename, row.id])).toEqual([
+      ["marketLocations", "MarketLocation", marketId],
+      ["categories", "Category", categoryId],
+    ]);
+  });
 });

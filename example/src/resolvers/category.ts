@@ -64,8 +64,8 @@ const updateCategory = mutation({
 
     // updatedAt is set by its @default(onUpdate:) hook.
     return await dsql.categories.update({
+      key: { id },
       set: input,
-      where: { id },
       return: true as const,
     });
   },
@@ -73,7 +73,7 @@ const updateCategory = mutation({
 
 const deleteCategory = mutation({
   deleteCategory: async ({ args }) => {
-    return await dsql.categories.delete({ where: { id: args.id }, return: true as const });
+    return await dsql.categories.delete({ key: { id: args.id }, return: true as const });
   },
 });
 

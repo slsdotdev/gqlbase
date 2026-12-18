@@ -32,15 +32,15 @@ const node = query({
   node: async ({ args }) => {
     const { key } = decodeGlobalId(args.id); // the schema alias: "categories"
     // A service-backed model: dispatch on `key` to its service here (see Data sources).
-    const row = await dsql.$findByGlobalId({ id: args.id });
+    const row = await dsql.$findByGlobalId(args.id);
 
-    return row && ({ ...row, __typename: row.$$meta.__typename } as Node);
+    return row && ({ ...row, __typename: row.__meta.__typename } as Node);
   },
 });
 ```
 
-- `row.$$meta.__typename` is set by the generated tables (see [dsqlbase](./dsqlbase.md#global-ids)). The cast is needed because spreading a union of rows does not narrow it.
-- **Scope.** `$findByGlobalId` applies dsqlbase's tenant predicate, since the generated tables are [scoped](./tenancy.md#database). Call it on a client derived with the caller's claims (`dsql.$identityClaims(...)`): another tenant's id reads as `null`, and a node in a scope whose claim the caller lacks throws dsqlbase's `TenancyError` when the query is built.
+- `row.__meta.__typename` is set by the generated tables (see [dsqlbase](./dsqlbase.md#global-ids)). The cast is needed because spreading a union of rows does not narrow it.
+- **Scope.** `$findByGlobalId` applies the row policies of the [scoped](./tenancy.md#database) tables. Call it on a client derived with the caller's claims (`dsql.$withClaims(...)`): another tenant's id, or a node in a scope whose claim the caller lacks, reads as `null`.
 - **Hidden models.** A `@serverOnly` model with a `GUID` id is a node too. Its type is not in the public schema, so return `null` for its key rather than reading it.
 - A malformed id makes `decodeGlobalId` throw `GlobalIdError`, an error in the response.
 

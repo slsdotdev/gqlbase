@@ -106,14 +106,14 @@ Vendor-owned and user-owned models are in the `vendor` and `user` tenancy scopes
 
 ## GraphQL Features Used
 
-| Feature           | Usage                                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Custom Scalars    | `DateTime`, `Date`, `Decimal`, `URL`, `EmailAddress`, etc.                                                                            |
-| Interfaces        | `Node`, `Timestamped`, `Auditable`, `SoftDeletable`, `Versioned`, `SubscriptionEvent`                                                 |
-| Unions            | `NotificationPayload`, `SearchResult`, `AuditPayload`, `LiveEvent`, `MediaSubject` (a polymorphic relation target)                    |
-| Custom Directives | `@access`, `@auth`, `@cacheControl` (passed through)                                                                                  |
-| gqlbase           | `@model`, relations, visibility, `@scope`, `@dataSource`, `@embedded`, `@index`/`@unique`, column defaults, `@computed`, `@constraint` |
-| Subscriptions     | Order updates, inventory alerts, platform event firehose                                                                              |
-| Enums             | 40+ enums covering statuses, types, roles, permissions                                                                                |
-| Input Types       | Dedicated inputs for embedded value objects                                                                                           |
-| Documentation     | Description strings on all types, fields, and enum values                                                                             |
+| Feature           | Usage                                                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Custom Scalars    | `DateTime`, `Date`, `Decimal`, `URL`, `EmailAddress`, etc.                                                                               |
+| Interfaces        | `Node`, `Timestamped`, `Auditable`, `SoftDeletable`, `Versioned`, `SubscriptionEvent`                                                    |
+| Unions            | `NotificationPayload`, `SearchResult`, `AuditPayload`, `LiveEvent`, `MediaSubject` (a polymorphic relation target)                       |
+| Custom Directives | `@access`, `@auth`, `@cacheControl` (passed through)                                                                                     |
+| gqlbase           | `@model`, relations, visibility, `@scope` (row policies), `@dataSource`, `@index`/`@unique`, column defaults, `@computed`, `@constraint` |
+| Subscriptions     | Order updates, inventory alerts, platform event firehose                                                                                 |
+| Enums             | 40+ enums covering statuses, types, roles, permissions                                                                                   |
+| Input Types       | Dedicated inputs for value objects stored as documents                                                                                   |
+| Documentation     | Description strings on all types, fields, and enum values                                                                                |

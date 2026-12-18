@@ -26,7 +26,6 @@ import {
   isModel,
   isRelationField,
   getRelationMembers,
-  type RelationTarget,
   isSemanticNullable,
   isPrimaryKeyField,
   parseFieldRelation,
@@ -66,10 +65,12 @@ import {
   isUnique,
   type DsqlIndexColumn,
   isDsqlBaseTable,
-  isEmbedded,
   DsqlBaseDirective,
   getColumnDefault,
 } from "../DsqlBaseUtilsPlugin/index.js";
+
+/** Relay's interface: every node implements it, so it is not a union of anything in particular. */
+const NODE_INTERFACE = "Node";
 
 /**
  * Generates dsqlbase schema definitions from GraphQL type definitions.
@@ -80,11 +81,9 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
   private _keyTargets: Map<string, Map<string, ObjectNode | null>> | null = null;
   private _discriminators: Map<string, Map<string, string[]>> | null = null;
   private _unions: ts.Node[] = [];
-  private _unionNames = new Set<string>();
-  private _embedded: ts.Node[] = [];
-  private _embeddedNames = new Set<string>();
-  private _scopes: Map<string, string> | null = null;
-  private _scopeDeclarations: ts.Node[] = [];
+  // Union alias → the fields it declares as shared.
+  private _unionColumns = new Map<string, Set<string>>();
+  private _usesSql = false;
   private _options: DsqlBaseSchemaGeneratorPluginOptions;
 
   private _imports = new Set<string>();
@@ -132,13 +131,15 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
   }
 
   /**
-   * Enums that back a column: a non-list field of a stored model, or of an `@embedded` type one stores. A list of enums is
-   * an `array()` column typed with the enum's TS type, so it needs no `$enum`.
+   * Enums that back a column: a non-list field of a stored model. A list of enums is an `array()` column typed with the
+   * enum's TS type, so it needs no `$enum`.
    */
   private _collectColumnEnums() {
     const enums = new Set<string>();
 
-    const collect = (node: ObjectNode) => {
+    for (const node of this.context.document.definitions.values()) {
+      if (!isObjectNode(node) || !isDsqlBaseTable(node, this.context.options)) continue;
+
       for (const field of node.fields ?? []) {
         if (this._shouldSkipField(field) || isListTypeNode(field.type)) continue;
 
@@ -147,95 +148,10 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
         if (target && isEnumNode(target)) {
           enums.add(target.name);
         }
-
-        if (target && isEmbedded(target)) {
-          collect(target);
-        }
-      }
-    };
-
-    for (const node of this.context.document.definitions.values()) {
-      if (isObjectNode(node) && isDsqlBaseTable(node, this.context.options)) {
-        collect(node);
       }
     }
 
     return enums;
-  }
-
-  /**
-   * Whether a value of the type always has a column set: a member that is non-null, or a non-null group that has one.
-   */
-  private _hasRequiredMember(node: ObjectNode): boolean {
-    return (node.fields ?? []).some((field) => {
-      if (this._shouldSkipField(field) || isSemanticNullable(field)) return false;
-
-      const target = this.context.document.getNode(field.type.getTypeName());
-
-      return isListTypeNode(field.type) || !target || !isEmbedded(target)
-        ? true
-        : this._hasRequiredMember(target);
-    });
-  }
-
-  /**
-   * `export const <type> = embedded({ ... })`, once per `@embedded` type a stored model uses, before the tables.
-   *
-   * dsqlbase has no nullability on a group, only on its members, so a nullable field of a type with a required member
-   * uses a second shape, `<type>Nullable`, whose members are all nullable: a member column is `NOT NULL` only when the
-   * field and the member are both non-null. The generated inputs keep such a group all-or-nothing.
-   */
-  private _declareEmbedded(node: ObjectNode, nullable: boolean): string {
-    const relaxed = nullable && this._hasRequiredMember(node);
-    const name = relaxed ? camelCase(node.name, "nullable") : camelCase(node.name);
-
-    if (this._embeddedNames.has(name)) {
-      return name;
-    }
-
-    if (this._isScopeAlias(name)) {
-      throw new TransformerPluginExecutionError(
-        this.name,
-        `@embedded type ${node.name} would be exported as "${name}", which is already a tenancy scope's schema alias. Rename one of them.`
-      );
-    }
-
-    if (
-      this._unionNames.has(name) ||
-      Array.from(this.context.document.definitions.values()).some(
-        (definition) =>
-          isObjectNode(definition) &&
-          isDsqlBaseTable(definition, this.context.options) &&
-          this._tableAlias(definition) === name
-      )
-    ) {
-      throw new TransformerPluginExecutionError(
-        this.name,
-        `@embedded type ${node.name} would be exported as "${name}", which is already a table's schema alias. Rename one of them.`
-      );
-    }
-
-    this._embeddedNames.add(name);
-
-    const members: ts.ObjectLiteralElementLike[] = [];
-
-    for (const field of node.fields ?? []) {
-      if (this._shouldSkipField(field)) continue;
-
-      members.push(
-        ts.factory.createPropertyAssignment(field.name, this._generateColumn(node, field, relaxed))
-      );
-    }
-
-    this._imports.add("embedded");
-    this._embedded.push(
-      this._exportExp(
-        name,
-        this._callExp("embedded", [ts.factory.createObjectLiteralExpression(members, true)])
-      )
-    );
-
-    return name;
   }
 
   private _generateEnum(definition: EnumNode) {
@@ -338,7 +254,7 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
 
   /**
    * The column for a relation key or a `GUID` field, or `null` to resolve it as usual. A key holding a node's ids is
-   * `guid(col, "<alias>")` whatever its own type (a tenancy claim keeps its declared one), so the pair agrees. A key to
+   * `guid(col)` whatever its own type, so the pair agrees: dsqlbase names its ids through the relation. A key to
    * a `GUID` model in another data source is `text`: that source owns its ids, so the column keeps one as it is given.
    * The `GUID` key of a `@belongsTo` to a union or an interface is a keyless `guid`, and its discriminator a `text` typed
    * with the member aliases. `GUID` identifies models, so any other `GUID` field throws.
@@ -353,10 +269,7 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
       if (target && this._isNode(target)) {
         this._imports.add("guid");
 
-        return this._callExp("guid", [
-          ts.factory.createStringLiteral(columnName),
-          ts.factory.createStringLiteral(pluralize(camelCase(target.name))),
-        ]);
+        return this._callExp("guid", [ts.factory.createStringLiteral(columnName)]);
       }
 
       if (
@@ -446,11 +359,7 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
     return this._callExp(columnType.dataType, args);
   }
 
-  private _applyColumnConstraints(
-    column: ts.Expression,
-    field: FieldNode,
-    nullable = false
-  ): ts.Expression {
+  private _applyColumnConstraints(column: ts.Expression, field: FieldNode): ts.Expression {
     let expression = column;
 
     if (isPrimaryKeyField(field)) {
@@ -459,7 +368,7 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
       return expression;
     }
 
-    if (!nullable && !isSemanticNullable(field)) {
+    if (!isSemanticNullable(field)) {
       expression = this._chainCallExp(expression, "notNull");
     }
 
@@ -559,38 +468,46 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
   }
 
   /**
-   * The column for a field of a table, or a member of an `@embedded` type. `nullable` drops `.notNull()`, for the members
-   * of a group that a nullable field holds.
+   * The column for a field of a table, with its constraints and defaults.
    */
-  private _generateColumn(node: ObjectNode, field: FieldNode, nullable = false): ts.Expression {
+  private _generateColumn(node: ObjectNode, field: FieldNode): ts.Expression {
+    const { column, type } = this._baseColumn(node, field);
+    const constrained = this._applyColumnConstraints(column, field);
+
+    return type ? this._chainCallExp(constrained, "$type", [], [type]) : constrained;
+  }
+
+  /**
+   * The builder call a field's column starts from (`text("title")`, `statusEnum.column("status")`), and the type a `jsonb`
+   * column is narrowed to with `.$type<T>()`, without constraints or defaults: what a union declares for a shared field.
+   */
+  private _baseColumn(
+    node: ObjectNode,
+    field: FieldNode
+  ): { column: ts.Expression; type?: ts.TypeNode } {
     const fieldTypeName = field.type.getTypeName();
     const columnName = snakeCase(field.name);
     const keyColumn = this._keyColumn(node, field, columnName);
 
     if (keyColumn) {
-      return this._applyColumnConstraints(keyColumn, field, nullable);
+      return { column: keyColumn };
     }
 
     const typeDef = this.context.document.getNode(fieldTypeName);
 
-    // A list is a `jsonb` array, whatever its items, embedded types included.
+    // A list is a `jsonb` array, whatever its items.
     if (isListTypeNode(field.type)) {
       this._imports.add("array");
+
+      const column = this._callExp("array", [ts.factory.createStringLiteral(columnName)]);
 
       if (isBuildInScalar(fieldTypeName) || (typeDef && isScalarNode(typeDef))) {
         const columnType = this._resolveScalarColumnType(fieldTypeName);
 
-        const column = this._callExp("array", [ts.factory.createStringLiteral(columnName)]);
-        const valueType = ts.factory.createArrayTypeNode(
-          ts.factory.createTypeReferenceNode(columnType.type)
-        );
-
-        return this._chainCallExp(
-          this._applyColumnConstraints(column, field, nullable),
-          "$type",
-          [],
-          [valueType]
-        );
+        return {
+          column,
+          type: ts.factory.createArrayTypeNode(ts.factory.createTypeReferenceNode(columnType.type)),
+        };
       }
 
       if (!typeDef) {
@@ -602,20 +519,14 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
 
       this._referenceType(fieldTypeName, this._typeRefs);
 
-      const column = this._callExp("array", [ts.factory.createStringLiteral(columnName)]);
-      const columnType = ts.factory.createArrayTypeNode(this._createNamedTypeNode(fieldTypeName));
-
-      return this._chainCallExp(
-        this._applyColumnConstraints(column, field, nullable),
-        "$type",
-        [],
-        [columnType]
-      );
+      return {
+        column,
+        type: ts.factory.createArrayTypeNode(this._createNamedTypeNode(fieldTypeName)),
+      };
     }
 
     if (isBuildInScalar(fieldTypeName)) {
-      const column = this._resolveScalarDataType(fieldTypeName, columnName);
-      return this._applyColumnConstraints(column, field, nullable);
+      return { column: this._resolveScalarDataType(fieldTypeName, columnName) };
     }
 
     if (!typeDef) {
@@ -626,30 +537,17 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
     }
 
     if (isScalarNode(typeDef)) {
-      const column = this._resolveScalarDataType(fieldTypeName, columnName);
-      return this._applyColumnConstraints(column, field, nullable);
+      return { column: this._resolveScalarDataType(fieldTypeName, columnName) };
     }
 
     if (isEnumNode(typeDef)) {
       const enumName = camelCase(fieldTypeName, "enum");
-      const column = this._chainCallExp(ts.factory.createIdentifier(enumName), "column", [
-        ts.factory.createStringLiteral(columnName),
-      ]);
 
-      return this._applyColumnConstraints(column, field, nullable);
-    }
-
-    // A group of columns, `<field>_<member>`; it has no constraints of its own.
-    if (isEmbedded(typeDef)) {
-      const shape = this._declareEmbedded(typeDef, nullable || isSemanticNullable(field));
-
-      // `.default(obj)` sets the members' defaults; the group takes no other modifier.
-      return this._applyColumnDefaults(
-        this._chainCallExp(ts.factory.createIdentifier(shape), "column", [
+      return {
+        column: this._chainCallExp(ts.factory.createIdentifier(enumName), "column", [
           ts.factory.createStringLiteral(columnName),
         ]),
-        field
-      );
+      };
     }
 
     // Any other object, interface or union is a `jsonb` document.
@@ -657,15 +555,10 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
       this._imports.add("record");
       this._referenceType(fieldTypeName, this._typeRefs);
 
-      const column = this._callExp("record", [ts.factory.createStringLiteral(columnName)]);
-      const columnType = this._createNamedTypeNode(fieldTypeName);
-
-      return this._chainCallExp(
-        this._applyColumnConstraints(column, field, nullable),
-        "$type",
-        [],
-        [columnType]
-      );
+      return {
+        column: this._callExp("record", [ts.factory.createStringLiteral(columnName)]),
+        type: this._createNamedTypeNode(fieldTypeName),
+      };
     }
 
     throw new TransformerPluginExecutionError(
@@ -717,12 +610,77 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
   }
 
   /**
-   * `export const <alias> = union({ <member aliases> })`, once per union or interface a relation targets.
+   * The members of an interface or a union when every one is a table of this source, or `null`: a union of anything else
+   * is resolved elsewhere, and `Node` stands for every node.
    */
-  private _declareUnion(target: RelationTarget, members: ObjectNode[]): string {
+  private _unionMembers(target: InterfaceNode | UnionNode): ObjectNode[] | null {
+    if (target.name === NODE_INTERFACE || isInternal(target)) {
+      return null;
+    }
+
+    const members = getRelationMembers(this.context.document, target);
+
+    return members.length &&
+      members.every((member) => isDsqlBaseTable(member, this.context.options))
+      ? members
+      : null;
+  }
+
+  /**
+   * The fields a union declares: those every member stores in the same column, relation keys included, whether the
+   * union is a GraphQL union or an interface. Each is the column's builder call, `.notNull()` when every member's is.
+   */
+  private _sharedColumns(members: ObjectNode[]): ts.PropertyAssignment[] {
+    const printer = ts.createPrinter();
+    const sourceFile = ts.createSourceFile("", "", ts.ScriptTarget.Latest);
+    const print = (node: ts.Node) => printer.printNode(ts.EmitHint.Unspecified, node, sourceFile);
+    const names = members[0]?.fields ?? [];
+    const shared: ts.PropertyAssignment[] = [];
+
+    for (const { name } of names) {
+      const fields = members.map((member) => member.getField(name));
+
+      if (fields.some((field) => !field || this._shouldSkipField(field))) continue;
+
+      const columns = members.map((member, index) =>
+        this._baseColumn(member, fields[index] as FieldNode)
+      );
+      const printed = new Set(
+        columns.map(({ column, type }) => `${print(column)}<${type ? print(type) : ""}>`)
+      );
+
+      if (printed.size !== 1) continue;
+
+      const [{ column, type }] = columns;
+      let expression = column;
+
+      if (
+        fields.every(
+          (field) =>
+            isPrimaryKeyField(field as FieldNode) || !isSemanticNullable(field as FieldNode)
+        )
+      ) {
+        expression = this._chainCallExp(expression, "notNull");
+      }
+
+      if (type) {
+        expression = this._chainCallExp(expression, "$type", [], [type]);
+      }
+
+      shared.push(ts.factory.createPropertyAssignment(name, expression));
+    }
+
+    return shared;
+  }
+
+  /**
+   * `export const <alias> = union("<alias>", { members: { ... }, columns: { ... } })`, once per interface or union whose
+   * members are all tables of this source.
+   */
+  private _declareUnion(target: InterfaceNode | UnionNode, members: ObjectNode[]): string {
     const alias = this._tableAlias(target);
 
-    if (this._unionNames.has(alias)) {
+    if (this._unionColumns.has(alias)) {
       return alias;
     }
 
@@ -740,22 +698,60 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
       );
     }
 
+    const columns = this._sharedColumns(members);
+
     this._imports.add("union");
-    this._unionNames.add(alias);
+    this._unionColumns.set(
+      alias,
+      new Set(columns.map((column) => (column.name as ts.Identifier).text))
+    );
     this._unions.push(
       this._exportExp(
         alias,
         this._callExp("union", [
+          ts.factory.createStringLiteral(alias),
           ts.factory.createObjectLiteralExpression(
-            members.map((member) =>
-              ts.factory.createShorthandPropertyAssignment(this._tableAlias(member))
-            )
+            [
+              ts.factory.createPropertyAssignment(
+                "members",
+                ts.factory.createObjectLiteralExpression(
+                  members.map((member) =>
+                    ts.factory.createShorthandPropertyAssignment(this._tableAlias(member))
+                  )
+                )
+              ),
+              ts.factory.createPropertyAssignment(
+                "columns",
+                ts.factory.createObjectLiteralExpression(columns, true)
+              ),
+            ],
+            true
           ),
         ])
       )
     );
 
     return alias;
+  }
+
+  /**
+   * A relation's `to` on a union: the union's shared field when it declares one, otherwise the field on each member.
+   */
+  private _unionTargetColumns(unionVarName: string, members: ObjectNode[], field: string) {
+    if (this._unionColumns.get(unionVarName)?.has(field)) {
+      return ts.factory.createArrayLiteralExpression([this._columnAccess(unionVarName, field)]);
+    }
+
+    return ts.factory.createObjectLiteralExpression(
+      members.map((member) => {
+        const memberVarName = this._tableAlias(member);
+
+        return ts.factory.createPropertyAssignment(
+          memberVarName,
+          ts.factory.createArrayLiteralExpression([this._columnAccess(memberVarName, field)])
+        );
+      })
+    );
   }
 
   /**
@@ -769,14 +765,10 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
     target: InterfaceNode | UnionNode,
     tableVarName: string
   ): ts.Expression | null {
-    const members = getRelationMembers(this.context.document, target);
+    const members = this._unionMembers(target);
     const relation = parseFieldRelation(node, field, target, this.context.options);
 
-    if (
-      !relation?.key ||
-      !members.length ||
-      !members.every((member) => isDsqlBaseTable(member, this.context.options))
-    ) {
+    if (!relation?.key || !members) {
       return null;
     }
 
@@ -797,7 +789,7 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
             ),
             ts.factory.createPropertyAssignment(
               "to",
-              ts.factory.createArrayLiteralExpression([this._columnAccess(unionVarName, "id")])
+              this._unionTargetColumns(unionVarName, members, "id")
             ),
             ts.factory.createPropertyAssignment(
               "discriminator",
@@ -822,18 +814,7 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
           ),
           ts.factory.createPropertyAssignment(
             "to",
-            ts.factory.createObjectLiteralExpression(
-              members.map((member) => {
-                const memberVarName = this._tableAlias(member);
-
-                return ts.factory.createPropertyAssignment(
-                  memberVarName,
-                  ts.factory.createArrayLiteralExpression([
-                    this._columnAccess(memberVarName, relation.key as string),
-                  ])
-                );
-              })
-            )
+            this._unionTargetColumns(unionVarName, members, relation.key)
           ),
         ],
         true
@@ -1003,15 +984,10 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
   }
 
   /**
-   * `c.<field>`, or `c.<field>.<member>` for a dotted path into an `@embedded` field.
+   * `c.<field>`: a column in the callback the table builders take.
    */
   private _columnRef(field: string): ts.Expression {
-    return field
-      .split(".")
-      .reduce<ts.Expression>(
-        (expression, name) => ts.factory.createPropertyAccessExpression(expression, name),
-        ts.factory.createIdentifier("c")
-      );
+    return ts.factory.createPropertyAccessExpression(ts.factory.createIdentifier("c"), field);
   }
 
   private _indexColumnRef(column: DsqlIndexColumn): ts.Expression {
@@ -1076,163 +1052,93 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
   }
 
   /**
-   * `export const <scope>Scope = tenantScope({ <claims> })` for each tenancy scope a table is in, keyed by the alias.
-   * A claim is one column in every table of every scope that declares it, so it has one definition: `guid(col, "<alias>")`
-   * when a table keys a node with it, otherwise its own column. A claim keying two nodes, or with two different columns,
-   * throws.
+   * A tenancy claim's column: filled from the request's claims on every insert, `sql.claim("<claim>")`, and never written
+   * by the client (`.readOnly()`), as the claim is not part of the API.
    */
-  private _declareScopes(): Map<string, string> {
-    const scopes = new Map<string, string>();
-    const scopeClaims = new Map<string, string[]>();
-    const holders = new Map<string, ObjectNode[]>();
-    const tables = Array.from(this.context.document.definitions.values()).filter(
-      (definition): definition is ObjectNode =>
-        isObjectNode(definition) && isDsqlBaseTable(definition, this.context.options)
-    );
-
-    for (const node of tables) {
-      const scope = getScope(node, this.context.options);
-
-      if (!scope) continue;
-
-      scopeClaims.set(scope.name, Object.keys(scope.claims));
-
-      for (const claim of Object.keys(scope.claims)) {
-        holders.set(claim, [...(holders.get(claim) ?? []), node]);
-      }
-    }
-
-    const keyTargets = (this._keyTargets ??= this._collectKeyTargets());
-    const printer = ts.createPrinter();
-    const sourceFile = ts.createSourceFile("", "", ts.ScriptTarget.Latest);
-    const claimColumns = new Map<string, () => ts.Expression>();
-
-    for (const [claim, nodes] of holders) {
-      const columnName = snakeCase(claim);
-      const targets = new Set<string>();
-
-      for (const node of nodes) {
-        const target = keyTargets.get(node.name)?.get(claim);
-        if (target && this._isNode(target)) targets.add(this._tableAlias(target));
-      }
-
-      if (targets.size > 1) {
-        throw new TransformerPluginExecutionError(
-          this.name,
-          `Tenancy claim ${claim} is a key to ${Array.from(targets).join(" and ")}. A claim is one column in every table of its scope, so it can key one model only.`
-        );
-      }
-
-      const [target] = targets;
-      const [first] = nodes;
-      const field = first.getField(claim);
-
-      if (!field) continue;
-
-      if (target) {
-        claimColumns.set(claim, () => {
-          this._imports.add("guid");
-
-          return this._applyColumnConstraints(
-            this._callExp("guid", [
-              ts.factory.createStringLiteral(columnName),
-              ts.factory.createStringLiteral(target),
-            ]),
-            field
-          );
-        });
-
-        continue;
-      }
-
-      const columns = new Set(
-        nodes.map((node) => {
-          const own = node.getField(claim);
-          return own
-            ? printer.printNode(ts.EmitHint.Expression, this._generateColumn(node, own), sourceFile)
-            : "";
-        })
-      );
-
-      if (columns.size > 1) {
-        throw new TransformerPluginExecutionError(
-          this.name,
-          `Tenancy claim ${claim} has different columns in ${nodes.map((node) => node.name).join(", ")}: ${Array.from(columns).join(" and ")}. A claim is one column in every table of its scope.`
-        );
-      }
-
-      claimColumns.set(claim, () => this._generateColumn(first, field));
-    }
-
-    for (const [name, claims] of scopeClaims) {
-      const alias = camelCase(name, "scope");
-
-      scopes.set(name, alias);
-      this._imports.add("tenantScope");
-      this._scopeDeclarations.push(
-        this._exportExp(
-          alias,
-          this._callExp("tenantScope", [
-            ts.factory.createObjectLiteralExpression(
-              claims.flatMap((claim) => {
-                const column = claimColumns.get(claim);
-                return column ? [ts.factory.createPropertyAssignment(claim, column())] : [];
-              }),
-              true
-            ),
-          ])
-        )
+  private _claimColumn(node: ObjectNode, field: FieldNode, column: ts.Expression): ts.Expression {
+    if (getColumnDefault(field)?.onCreate) {
+      throw new TransformerPluginExecutionError(
+        this.name,
+        `${node.name}.${field.name} is a tenancy claim, which is filled from the request's claims on create. Remove its @default(onCreate:).`
       );
     }
 
-    return scopes;
-  }
+    this._usesSql = true;
 
-  private _isScopeAlias(name: string): boolean {
-    return Array.from(this._scopes?.values() ?? []).includes(name);
+    return this._chainCallExp(this._chainCallExp(column, "readOnly"), "$onCreate", [
+      ts.factory.createIdentifier(`() => sql.claim(${JSON.stringify(field.name)})`),
+    ]);
   }
 
   /**
-   * A table, or `<scope>Scope.table(...)` for a model in a tenancy scope with claims: the scope declares the claim
-   * columns, so the table leaves them out.
+   * The row policies of a table in a tenancy scope with claims: a restrictive `<scope>_isolation`, every claim column equal
+   * to the request's claim, and a permissive `<scope>_access` that lets it through. dsqlbase denies a command no
+   * permissive policy covers, so without the second the table would refuse everything; with it, a policy added by hand
+   * can only narrow access further.
    */
-  private _generateTable(node: ObjectNode) {
+  private _generatePolicies(node: ObjectNode, tableVarName: string) {
     const scope = getScope(node, this.context.options);
-    const scopeAlias = scope ? this._scopes?.get(scope.name) : undefined;
 
-    if (!scopeAlias) {
-      this._imports.add("table");
+    if (!scope) {
+      return;
     }
+
+    const condition = Object.keys(scope.claims)
+      .map((claim) => `\${t.${claim}} = \${sql.claim(${JSON.stringify(claim)})}`)
+      .join(" AND ");
+    const policy = (name: string, properties: ts.PropertyAssignment[]) =>
+      ts.factory.createExpressionStatement(
+        this._chainCallExp(ts.factory.createIdentifier(tableVarName), "policy", [
+          ts.factory.createStringLiteral(snakeCase(scope.name, name)),
+          ts.factory.createObjectLiteralExpression(properties, true),
+        ])
+      );
+
+    this._usesSql = true;
+    this._tables.push(
+      policy("isolation", [
+        ts.factory.createPropertyAssignment("as", ts.factory.createStringLiteral("restrictive")),
+        ts.factory.createPropertyAssignment(
+          "using",
+          ts.factory.createIdentifier(`(t) => sql\`${condition}\``)
+        ),
+      ]),
+      policy("access", [
+        ts.factory.createPropertyAssignment("using", ts.factory.createIdentifier("sql`true`")),
+      ])
+    );
+  }
+
+  private _generateTable(node: ObjectNode) {
+    this._imports.add("table");
 
     const tableName = pluralize(snakeCase(node.name));
     const tableVarName = pluralize(camelCase(node.name));
+    const claims = getScope(node, this.context.options)?.claims ?? {};
 
     const columns: ts.ObjectLiteralElementLike[] = [];
 
     for (const field of node.fields ?? []) {
-      if (this._shouldSkipField(field) || (scopeAlias && scope?.claims[field.name])) {
+      if (this._shouldSkipField(field)) {
         continue;
       }
 
       const column = this._generateColumn(node, field);
-      columns.push(ts.factory.createPropertyAssignment(field.name, column));
+
+      columns.push(
+        ts.factory.createPropertyAssignment(
+          field.name,
+          field.name in claims ? this._claimColumn(node, field, column) : column
+        )
+      );
     }
 
     // `__typename` on every row's `$$meta`: `$$key` names the schema alias, a resolver returns the type name.
     const tableDef = this._chainCallExp(
-      ts.factory.createCallExpression(
-        scopeAlias
-          ? ts.factory.createPropertyAccessExpression(
-              ts.factory.createIdentifier(scopeAlias),
-              ts.factory.createIdentifier("table")
-            )
-          : ts.factory.createIdentifier("table"),
-        undefined,
-        [
-          ts.factory.createStringLiteral(tableName),
-          ts.factory.createObjectLiteralExpression(columns, true),
-        ]
-      ),
+      this._callExp("table", [
+        ts.factory.createStringLiteral(tableName),
+        ts.factory.createObjectLiteralExpression(columns, true),
+      ]),
       "meta",
       [
         ts.factory.createObjectLiteralExpression([
@@ -1250,6 +1156,7 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
 
     this._tables.push(this._exportExp(tableVarName, tableDef));
     this._generateTableConstraints(node, tableVarName);
+    this._generatePolicies(node, tableVarName);
     this._generateRelations(node, tableVarName);
   }
 
@@ -1258,11 +1165,8 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
     this._keyTargets = null;
     this._discriminators = null;
     this._unions = [];
-    this._unionNames.clear();
-    this._embedded = [];
-    this._embeddedNames.clear();
-    this._scopes = null;
-    this._scopeDeclarations = [];
+    this._unionColumns.clear();
+    this._usesSql = false;
     this._enums = [];
     this._tables = [];
     this._relations = [];
@@ -1290,10 +1194,16 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
 
     // A client-only model is never stored, and a model in another data source is stored elsewhere.
     if (isObjectNode(definition) && isDsqlBaseTable(definition, this.context.options)) {
-      // Declared before the first table, so the shapes and unions declared with the tables see the scope aliases.
-      this._scopes ??= this._declareScopes();
-
       return this._generateTable(definition);
+    }
+
+    // Every interface and union of tables is a dsqlbase union, whether a relation targets it or not.
+    if (isUnionNode(definition) || isInterfaceNode(definition)) {
+      const members = this._unionMembers(definition);
+
+      if (members) {
+        this._declareUnion(definition, members);
+      }
     }
   }
 
@@ -1305,6 +1215,10 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
 
     if (imports.length > 0) {
       importNodes.push(namedImportStatement("dsqlbase/schema", imports));
+    }
+
+    if (this._usesSql) {
+      importNodes.push(namedImportStatement("dsqlbase", ["sql"]));
     }
 
     if (this._localBuilders.size > 0) {
@@ -1336,8 +1250,6 @@ export class DsqlBaseSchemaGeneratorPlugin extends TypesGeneratorBase {
         ts.factory.createIdentifier("\n"),
         ...Array.from(this._localBuilders, createLocalColumnBuilder),
         ...this._enums,
-        ...this._embedded,
-        ...this._scopeDeclarations,
         ...this._tables,
         ...this._unions,
         ...this._relations,

@@ -8,7 +8,7 @@ import { dsqlbase } from "gqlbase/plugins/dsql";
 plugins: [dsqlbase()];
 ```
 
-`dsqlbase(options)` returns `[dsqlBaseUtilsPlugin(), dsqlbaseSchemaGeneratorPlugin(options)]`. `DsqlBaseUtilsPlugin` (`packages/plugins/src/dsql/DsqlBaseUtilsPlugin/DsqlBaseUtilsPlugin.ts`) declares the [table directives](#indexes-and-unique-constraints) and [`@embedded`](#embedded-objects). The generator is `DsqlBaseSchemaGeneratorPlugin` (`packages/plugins/src/dsql/DsqlBaseSchemaGeneratorPlugin/DsqlBaseSchemaGeneratorPlugin.ts`). It writes `dsqlbase/schema.ts`, which imports builders from `dsqlbase/schema` and the types of object and list columns from `../schema.types.js` (`<Type>OwnFields`, the stored shape without relations, `@serverOnly` members included), and re-exports those types. The schema types export every column type, `@serverOnly` objects included.
+`dsqlbase(options)` returns `[dsqlBaseUtilsPlugin(), dsqlbaseSchemaGeneratorPlugin(options)]`. `DsqlBaseUtilsPlugin` (`packages/plugins/src/dsql/DsqlBaseUtilsPlugin/DsqlBaseUtilsPlugin.ts`) declares the [table directives](#indexes-and-unique-constraints) and the [column defaults](#column-defaults). The generator is `DsqlBaseSchemaGeneratorPlugin` (`packages/plugins/src/dsql/DsqlBaseSchemaGeneratorPlugin/DsqlBaseSchemaGeneratorPlugin.ts`). It writes `dsqlbase/schema.ts`, which imports builders from `dsqlbase/schema` and the types of object and list columns from `../schema.types.js` (`<Type>OwnFields`, the stored shape without relations, `@serverOnly` members included), and re-exports those types. The schema types export every column type, `@serverOnly` objects included.
 
 ## Options
 
@@ -83,23 +83,22 @@ export const postRelations = relations(posts, {
 
 ### Rules
 
-- **Tables.** Every `@model` object becomes `table("<snake_plural>", {...})`, exported as `<camelPlural>`, except `@clientOnly` models, which are never stored. Non-model types produce no table. A `@serverOnly` model keeps its table. A model in a [tenancy](./tenancy.md#database) scope with claims is `<scope>Scope.table(...)`, and its claim columns are declared once by `export const <scope>Scope = tenantScope({...})`. With [data sources](./data-sources.md), only the models of the source with `type: "dsqlbase"` become tables; at most one source can have that type.
+- **Tables.** Every `@model` object becomes `table("<snake_plural>", {...})`, exported as `<camelPlural>`, except `@clientOnly` models, which are never stored. Non-model types produce no table. A `@serverOnly` model keeps its table. A model in a [tenancy](./tenancy.md#database) scope with claims gets its row policies after the table. With [data sources](./data-sources.md), only the models of the source with `type: "dsqlbase"` become tables; at most one source can have that type.
 - **Columns.** Every field except `@gqlbase_internal`, `@clientOnly` and relation fields. `@serverOnly`, `@writeOnly` and `@readOnly` fields, and relation keys, are all columns. Column names are `snake_case` of the field name.
 - **`id`.** Always `.primaryKey().defaultRandom()`, whatever its type. A `GUID` id is a `guid()` column; see [Global ids](#global-ids).
-- **`$$meta`.** Every table carries `.meta({ __typename: "<Type>" as const })`, so every row dsqlbase returns has `row.$$meta.__typename`.
+- **`__meta`.** Every table carries `.meta({ __typename: "<Type>" as const })`, so every row dsqlbase returns has `row.__meta.__typename`.
 - **Defaults.** Only `id` has one unless the schema declares it; see [Column defaults](#column-defaults).
-- **Not null.** `.notNull()` when the field is non-null or `@semanticNonNull`. A member of an [embedded](#embedded-objects) field is not null only when the field is too.
+- **Not null.** `.notNull()` when the field is non-null or `@semanticNonNull`.
 - **Scalars.** Mapped as in [Scalars](./scalars.md): `ID` → `uuid`, `String` → `text`, `Int` → `int`, `Float` → `real`, `Boolean` → `bool`, `DateTime` → `timestamp(…, { mode: "iso" })`, `SafeInt` → `safeint` (see below), … Custom scalars use `scalarMap`, then their type hint.
-- **Enums.** An enum becomes `$enum("<snake>_enum", [...])` only when a non-list column of a stored model uses it; the column is `<camel>Enum.column("<col>")`. A list of enums is an `array()` column typed with the enum's TS type. An enum a member of an [embedded](#embedded-objects) type uses counts as a column.
-- **Lists.** Every list field, scalar, enum or object, `@embedded` included, becomes one `array(...)` column, a `jsonb` array typed `.$type<T[]>()`. Its `<Type>ListFilterInput` (`contains`, `exists`) runs as it is.
-- **`@embedded` fields.** A group of columns; see [Embedded objects](#embedded-objects).
-- **Other non-model object, interface or union fields.** One `record(...)` column, a `jsonb` document typed `.$type<Type>()`. There is no validation. dsqlbase filters a document by `exists`, but not by its members: the generated filter's nested `where` throws on it. Mark the type `@embedded` to filter by members.
+- **Enums.** An enum becomes `$enum("<snake>_enum", [...])` only when a non-list column of a stored model uses it; the column is `<camel>Enum.column("<col>")`. A list of enums is an `array()` column typed with the enum's TS type.
+- **Lists.** Every list field, scalar, enum or object, becomes one `array(...)` column, a `jsonb` array typed `.$type<T[]>()`. Its `<Type>ListFilterInput` (`contains`, `exists`) runs as it is.
+- **Other non-model object, interface or union fields.** One `record(...)` column, a `jsonb` document typed `.$type<Type>()`. There is no validation. It filters by `exists` only (see [Models](./models.md#filter-inputs)).
 - **A field typed as another `@model` without a relation directive** throws "Unsupported field type".
 - **Relations.** One `relations(table, {...})` per model, exported as `<camel>Relations`. A relation to a model in another data source keeps its key column but gets no relation, since there is no table to relate to:
   - `@belongsTo` → `belongsTo(target, { from: [source.key], to: [target.id] })`;
   - `@hasOne` / `@hasMany` → `hasOne` / `hasMany(target, { from: [source.id], to: [target.key] })`.
   - A Relay connection (or a plain `[T!]` list) is resolved back to its node type.
-  - A union or interface target becomes a `union()`; see [Polymorphic relations](#polymorphic-relations). A plain-object target throws.
+  - A union or interface target relates to its `union()`; see [Polymorphic relations](#polymorphic-relations). A plain-object target throws.
 
 ### `SafeInt` columns
 
@@ -154,22 +153,22 @@ export const vendors = table("vendors", {
 
 export const products = table("products", {
   id: guid("id").primaryKey().defaultRandom(),
-  vendorId: guid("vendor_id", "vendors").notNull(),
-  parentId: guid("parent_id", "products"),
+  vendorId: guid("vendor_id").notNull(),
+  parentId: guid("parent_id"),
   categoryId: uuid("category_id"),
 }).meta({ __typename: "Product" as const });
 ```
 
-- **Relation keys** that hold a node's ids are `guid("<col>", "<alias>")`, so `product.vendorId === product.vendor.id`. dsqlbase requires both sides of a relation to agree, and they do by construction. A [tenancy claim](./tenancy.md#database) that is the key in any table of its scope becomes that `guid()` column in every table of the scope, whatever type the scope declares.
+- **Relation keys** that hold a node's ids are `guid("<col>")`. dsqlbase names their ids through the relation that pairs them, so `product.vendorId === product.vendor.id`. dsqlbase requires both sides of a relation to agree, and they do by construction. A [tenancy claim](./tenancy.md#database) is a `guid()` in a table where it keys a node, and follows the claim's type elsewhere.
 - **A key to a `GUID` model in another [data source](./data-sources.md)** is `text()`. `guid()` can only name a node in this schema, and the other source owns its ids, so the column stores one exactly as it is given (wrapped, as `node` needs it). Filter it with the same form.
 - **Other keys** keep their own column. The key of a `@belongsTo` to a union is covered in [Polymorphic relations](#polymorphic-relations).
 - **Any other `GUID` field throws**: `GUID` identifies a model. Use `UUID` or `ID`.
-- **Reading by id.** `dsql.$findByGlobalId({ id })` reads the row an id names, through the table's model client, so the tenant predicate applies. Its rows carry `$$key`, the schema alias, and `$$meta.__typename`, the GraphQL type. A `Query.node` resolver returns `{ ...row, __typename: row.$$meta.__typename }` (see [Relay](./relay.md#node-interface)).
+- **Reading by id.** `dsql.$findByGlobalId(id)` reads the row an id names, through the table's model client, so its [row policies](./tenancy.md#database) apply. Its rows carry `__type`, the schema alias, and `__meta.__typename`, the GraphQL type. A `Query.node` resolver returns `{ ...row, __typename: row.__meta.__typename }` (see [Relay](./relay.md#node-interface)).
 - **Raw uuids are accepted** wherever a `guid()` column is, on writes and in filters. An id naming another node throws `GlobalIdError("key_mismatch")`.
 
 ## Polymorphic relations
 
-A relation to a [union or an interface](./relations.md#union-and-interface-targets) whose members are all tables of this source relates to a dsqlbase `union()` of them, exported once under the target's schema alias. A member in another data source leaves the relation to a resolver; its key columns stay.
+Every interface and union whose members (or implementing types) are all tables of this source is a dsqlbase `union()`, exported under its schema alias, whether a relation targets it or not. `Node` is not, and neither is one with a member in another data source or a member that is not a model: a relation to it is left to a resolver, and its key columns stay.
 
 ```graphql
 union Owner = Invoice | PaymentOrder
@@ -192,8 +191,14 @@ export const resources = table("resources", {
   ownerType: text("owner_type").$type<"invoices" | "paymentOrders">(),
 }).meta({ __typename: "Resource" as const });
 
-export const owners = union({ invoices, paymentOrders });
-export const documents = union({ invoices, paymentOrders });
+export const owners = union("owners", {
+  members: { invoices, paymentOrders },
+  columns: {
+    id: guid("id").notNull(),
+    title: text("title").notNull(),
+    folderId: guid("folder_id"),
+  },
+});
 
 export const resourceRelations = relations(resources, {
   owner: belongsTo(owners, {
@@ -206,54 +211,18 @@ export const resourceRelations = relations(resources, {
 export const folderRelations = relations(folders, {
   documents: hasMany(documents, {
     from: [folders.columns.id],
-    to: { invoices: [invoices.columns.folderId], paymentOrders: [paymentOrders.columns.folderId] },
+    to: [documents.columns.folderId],
   }),
 });
 ```
 
+- **Shared columns.** A union declares the fields every member stores in the same column: the same column name, builder and type, relation keys included. Each is the bare builder call, `.notNull()` when every member's column is not null. A field the members store differently is left out, and is reached per member through dsqlbase's `on`. Shared fields are what a union filters, orders and selects by across its members.
 - **The discriminator** (`<field>Type`, or the [`discriminatorSuffix`](./configuration.md#transformer-options) you set) is a `text` column typed with the members' schema aliases, which is what dsqlbase stores in it.
 - **The key** of a `@belongsTo` is a keyless `guid()` when the members have `GUID` ids: dsqlbase wraps each id with the member its row names, and **writing a global id fills the discriminator**. Without `GUID` ids it is a plain column, and the discriminator must be written with it.
-- **`@hasOne` / `@hasMany`** to a union or an interface name each member's key.
-- **A member's reverse `@hasMany`** onto the polymorphic key (`Invoice.resources @hasMany(key: "ownerId")`) is a plain `hasMany`: dsqlbase correlates it on the id alone (see [Relations](./relations.md#union-and-interface-targets)).
-- **Rows** of a union carry `$$key`, the member alias, and `$$meta.__typename`, so a resolver returns `{ ...row, __typename: row.$$meta.__typename }`.
+- **`to`.** A relation to a union names the union's shared column (`owners.columns.id`, `documents.columns.folderId`) when the members share it, and each member's own column otherwise (`{ invoices: [invoices.columns.folderId], … }`).
+- **A member's reverse `@hasMany`** onto the polymorphic key (`Invoice.resources @hasMany(key: "ownerId")`) is a plain `hasMany`: dsqlbase correlates it on the id alone (see [Relations](./relations.md#union-and-interface-targets)). Filter by the discriminator as well when you list them, since dsqlbase 0.3.0 does not add it for you.
+- **Rows** of a union carry `__type`, the member alias, and `__meta.__typename`, so a resolver returns `{ ...row, __typename: row.__meta.__typename }`. Every union is also a read-only client: `dsql.owners.findMany({ where: { title: … } })`.
 - A union whose schema alias is already a table's throws; rename one of them.
-
-## Embedded objects
-
-An [`@embedded`](./embedded-objects.md) type is declared once with `embedded({...})`, and each field of that type is a group of its columns, `<field>_<member>`:
-
-```graphql
-type Money @embedded {
-  amount: Int!
-  currency: Currency!
-}
-
-type Product @model {
-  id: ID!
-  price: Money!
-  compareAt: Money
-}
-```
-
-```ts
-export const money = embedded({
-  amount: int("amount").notNull(),
-  currency: currencyEnum.column("currency").notNull(),
-});
-export const moneyNullable = embedded({
-  amount: int("amount"),
-  currency: currencyEnum.column("currency"),
-});
-export const products = table("products", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  price: money.column("price"), // price_amount, price_currency
-  compareAt: moneyNullable.column("compare_at"), // compare_at_amount, compare_at_currency
-}).meta({ __typename: "Product" as const });
-```
-
-- **Members** are columns, generated by the same rules as a table's, nested `@embedded` fields included (`address.geo` → `address_geo_lat`). A list member is an `array()` column, any other object a `record()`.
-- **Nullability.** dsqlbase has no nullability on a group, only on its members, and reads a group as `null` when all of its columns are `NULL`. A member column is `NOT NULL` only when the field and the member are both non-null. A nullable field of a type with a required member uses a second shape, `<type>Nullable`, whose members are all nullable. The generated input keeps the group all-or-nothing on writes, but a read types each member `| null`; a resolver that returns the group asserts it is complete.
-- **Shapes** are exported as `camelCase` of the type, before the tables, nested shapes first. A shape whose name is a table's schema alias throws.
 
 ## Column defaults
 
@@ -298,7 +267,7 @@ updatedAt: timestamp("updated_at", { mode: "iso" }).notNull().defaultNow().$onUp
 - **The arguments are TypeScript**, emitted as written: `value` is an expression (`"false"`, `"\"EUR\""`, `"{ amount: 0 }"`), and `onCreate` / `onUpdate` are functions returning the column's input value. Each is parsed during the transform, so a syntax error fails it; whether the value fits the column is checked when the generated file is typechecked. The code runs in `dsqlbase/schema.ts`, which imports nothing for it, so use globals (`Date`, `crypto`).
 - **Database defaults and hooks.** A database default also covers rows written with raw SQL. A hook runs only through the dsqlbase client, and is the only way to set a value on update, since DSQL has no triggers. Hooks also write `@readOnly` columns.
 - **Create inputs.** A field with a database default or `onCreate` is optional in `Create<Model>Input` and `Create<Model>InputSchema`, and stays non-null in the output type (see [Models](./models.md#mutation-inputs)). `onUpdate` alone changes no input.
-- **Where they go:** a column of a dsqlbase table, or a member of an [`@embedded`](#embedded-objects) type, which takes it in every table that uses it. An `@embedded` group field takes only `@default(value:)`, an object of its members' values. On an interface, a default reaches the models that inherit the field; a model that redeclares the field declares its own.
+- **Where they go:** a column of a dsqlbase table. On an interface, a default reaches the models that inherit the field; a model that redeclares the field declares its own.
 - **The transform throws** on a type without columns (a plain object stored as a document, or a model in another data source), a relation or `@clientOnly` field, two database defaults on one field, `@default` without arguments, any default but `@defaultRandom` on `id` (already `.defaultRandom()`), and `@defaultNow` or `@defaultRandom` on a column of another type.
 
 ## Indexes and unique constraints
@@ -338,8 +307,7 @@ type Product @model
 | `@unique` on a field | `column.unique()` |
 
 Rules, checked once relation keys and tenancy claims exist (`execute`):
-- every name in `columns`, `include` and `fields`, and every `@unique` field, is a column of the table: a field of the type that is not a relation, not `@clientOnly`, and not a `jsonb` column (lists and other objects), which DSQL cannot index. Name a relation by its key field (`vendorId`). Tenancy claims are columns too, and are not added to indexes for you;
-- a member of an `@embedded` field is named by its path (`price.amount`, `address.geo.lat`); the group itself is not a column. `@index` and `@unique` cannot sit on the `@embedded` type, whose members are columns of each model that uses it;
+- every name in `columns`, `include` and `fields`, and every `@unique` field, is a column of the table: a field of the type that is not a relation, not `@clientOnly`, and not a `jsonb` column (lists and other objects), which DSQL cannot index. Name a relation by its key field (`vendorId`). Tenancy claims are columns too, and are not added to indexes for you. A dotted path names no column;
 - index names are unique across the schema;
 - `@unique` on a type needs `fields`; on a field it takes none;
 - the type is a dsqlbase table: a stored model (a `@model` that is not `@clientOnly`), in the `"dsqlbase"` data source when [data sources](./data-sources.md) are declared.
@@ -371,8 +339,8 @@ const rows = await dsql.categories.findMany({
 
 - **Explicit `null`s.** GraphQL passes an omitted operand as absent and an explicit one as `null`; dsqlbase reads `null` as a value. Drop explicit `null`s, and the conditions they leave empty, before the call. The example's `withoutNulls` (`example/src/lib/filter.ts`) does this, and `example/test/where.types.ts` checks at compile time that the result is assignable to `where` and `orderBy`.
 - **`between`** is typed `[low, high]` in the generated TS types and Zod schemas, matching dsqlbase.
-- **`@embedded` fields** filter by `exists` and a nested `where` on the members, and order by members through a nested input (`orderBy: { price: { amount: desc } }`), both as dsqlbase takes them.
-- **Not supported by dsqlbase on `jsonb` documents:** a nested `where` on a field whose type is not `@embedded` (see [Rules](#rules)).
+- **Object fields** are `jsonb` documents and filter by `exists` only.
+- **Lists.** dsqlbase 0.3.0 renders `contains` on a `jsonb` column as `LIKE`, which the database refuses; `exists` works.
 
 ## Related
 

@@ -1,7 +1,7 @@
 # 0010 — Tenancy scopes as dsqlbase `tenantScope`
 
 - **Date:** 2026-10-04
-- **Status:** accepted
+- **Status:** superseded by [0014](./0014-dsqlbase-0-3-policies-and-unions.md)
 - **Proposal:** `tenant-scope-emission.md`
 
 ## Context

@@ -104,14 +104,14 @@ describe("type-level visibility in stored outputs", () => {
   });
 });
 
-describe("tenancy scopes", () => {
+describe("tenancy policies", () => {
   let tables: string;
 
   beforeAll(() => {
     const output = createTransformer({
       tenancy: {
         vendor: { claims: { vendorId: "UUID" } },
-        user: { claims: { userId: "UUID" } },
+        user: { claims: { userId: "UUID", orgId: "UUID" } },
         global: { claims: null },
       },
       plugins: [dsqlbase()],
@@ -142,89 +142,83 @@ describe("tenancy scopes", () => {
     tables = output.files.find((file) => file.path === "dsqlbase/schema.ts")?.content ?? "";
   });
 
-  it("declares each scope with claims as a tenantScope of its claim columns", () => {
-    expect(tables).toMatch(
-      /export const userScope = tenantScope\(\{\s*userId: uuid\("user_id"\)\.notNull\(\)\s*\}\);/
+  it("emits every scoped model as a plain table, with its claim columns", () => {
+    expect(tables).toContain('export const products = table("products", {');
+    expect(tables).toContain('export const carts = table("carts", {');
+    expect(tables).not.toContain("tenantScope");
+  });
+
+  it("fills a claim column from the request's claims and keeps it out of the client's writes", () => {
+    expect(tables).toContain(
+      'vendorId: uuid("vendor_id").notNull().readOnly().$onCreate(() => sql.claim("vendorId"))'
+    );
+    expect(tables).toContain(
+      'orgId: uuid("org_id").notNull().readOnly().$onCreate(() => sql.claim("orgId"))'
     );
   });
 
-  it("gives a claim that keys a node in one table the node's guid in every table of the scope", () => {
-    expect(tables).toMatch(
-      /export const vendorScope = tenantScope\(\{\s*vendorId: guid\("vendor_id", "vendors"\)\.notNull\(\)\s*\}\);/
+  it("keeps a claim that keys a node a guid column", () => {
+    expect(tables).toContain(
+      'vendorId: guid("vendor_id").notNull().readOnly().$onCreate(() => sql.claim("vendorId"))'
     );
-  });
-
-  it("emits a scoped model through its scope, without the claim columns", () => {
-    expect(tables).toContain('export const products = vendorScope.table("products", {');
-    expect(tables).toContain('export const schedules = vendorScope.table("schedules", {');
-    expect(tables).toContain('export const carts = userScope.table("carts", {');
-    expect(tables).not.toMatch(/(vendor|user)Id: \w+\("(vendor|user)_id"\)[^;]*\}\)\.meta/);
-    expect(tables.match(/"vendor_id"/g)).toHaveLength(1);
-  });
-
-  it("emits a model in a scope without claims, or in none, as a plain table", () => {
-    expect(tables).toContain('export const currencies = table("currencies", {');
-    expect(tables).toContain('export const vendors = table("vendors", {');
-    expect(tables).not.toContain("globalScope");
-  });
-
-  it("declares the scopes before the tables", () => {
-    expect(tables.indexOf("export const vendorScope")).toBeLessThan(
-      tables.indexOf("export const vendors =")
-    );
-  });
-
-  it("keeps relations on a claim working through the scope's column", () => {
     expect(tables).toContain("to: [products.columns.vendorId]");
+  });
+
+  it("isolates a scoped table with a restrictive policy on every claim", () => {
+    expect(tables).toMatch(
+      /products\.policy\("vendor_isolation", \{\s+as: "restrictive",\s+using: \(t\) => sql`\$\{t\.vendorId\} = \$\{sql\.claim\("vendorId"\)\}`\s+\}\);/
+    );
+    expect(tables).toContain(
+      'using: (t) => sql`${t.userId} = ${sql.claim("userId")} AND ${t.orgId} = ${sql.claim("orgId")}`'
+    );
+  });
+
+  it("lets the isolated rows through with a permissive policy", () => {
+    expect(tables).toMatch(/carts\.policy\("user_access", \{\s+using: sql`true`\s+\}\);/);
+  });
+
+  it("gives a model in a scope without claims, or in none, no policy", () => {
+    expect(tables).not.toMatch(/(currencies|vendors)\.policy/);
+    expect(tables).not.toContain("global_");
+  });
+
+  it("imports sql from dsqlbase", () => {
+    expect(tables).toContain('import { sql } from "dsqlbase";');
   });
 });
 
-describe("tenancy scopes: errors", () => {
-  it("rejects a claim keying two models", () => {
-    expect(() =>
-      createTransformer({
-        tenancy: { vendor: { claims: { ownerId: "UUID" } } },
-        plugins: [dsqlbase()],
-      }).transform(/* GraphQL */ `
-        type Vendor @model {
-          id: GUID!
-          products: Product @hasMany(key: "ownerId")
-        }
-
-        type Market @model {
-          id: GUID!
-          stalls: Stall @hasMany(key: "ownerId")
-        }
-
-        type Product @model @scope(name: vendor) {
-          id: ID!
-        }
-
-        type Stall @model @scope(name: vendor) {
-          id: ID!
-        }
-      `)
-    ).toThrow(/Tenancy claim ownerId is a key to (vendors and markets|markets and vendors)/);
-  });
-
-  it("rejects an @embedded type exported under a scope's alias", () => {
+describe("tenancy policies: errors", () => {
+  it("rejects an onCreate default on a claim", () => {
     expect(() =>
       createTransformer({
         tenancy: { vendor: { claims: { vendorId: "UUID" } } },
         plugins: [dsqlbase()],
       }).transform(/* GraphQL */ `
-        type VendorScope @embedded {
-          label: String!
-        }
-
         type Product @model @scope(name: vendor) {
           id: ID!
-          scope: VendorScope!
+          vendorId: UUID! @readOnly @default(onCreate: "() => crypto.randomUUID()")
         }
       `)
-    ).toThrow(
-      /@embedded type VendorScope would be exported as "vendorScope", which is already a tenancy scope/
-    );
+    ).toThrow(/Product.vendorId is a tenancy claim/);
+  });
+});
+
+describe("tenancy policies: without tenancy", () => {
+  let tables: string;
+
+  beforeAll(() => {
+    const output = createTransformer({ plugins: [dsqlbase()] }).transform(/* GraphQL */ `
+      type Product @model {
+        id: ID!
+      }
+    `);
+
+    tables = output.files.find((file) => file.path === "dsqlbase/schema.ts")?.content ?? "";
+  });
+
+  it("emits no policy and does not import sql", () => {
+    expect(tables).not.toContain(".policy(");
+    expect(tables).not.toContain('from "dsqlbase";');
   });
 });
 
@@ -412,12 +406,13 @@ describe("global ids", () => {
     expect(tables).toContain('id: uuid("id").primaryKey().defaultRandom()');
   });
 
-  it("emits a key to a node as a guid naming the node's schema alias", () => {
-    expect(tables).toContain('parentId: guid("parent_id", "products")');
+  it("emits a key to a node as a guid, named by its relation", () => {
+    expect(tables).toContain('parentId: guid("parent_id")');
+    expect(tables).toContain("to: [products.columns.id]");
   });
 
   it("emits a claim that keys a node as a guid, whatever the claim's type", () => {
-    expect(tables).toContain('vendorId: guid("vendor_id", "vendors").notNull()');
+    expect(tables).toContain('vendorId: guid("vendor_id").notNull()');
   });
 
   it("keeps a key to a model that is not a node a plain column", () => {
@@ -487,9 +482,17 @@ describe("polymorphic relations", () => {
     tables = output.files.find((file) => file.path === "dsqlbase/schema.ts")?.content ?? "";
   });
 
-  it("exports a union of the members a relation targets", () => {
-    expect(tables).toContain("export const owners = union({ invoices, paymentOrders });");
-    expect(tables).toContain("export const documents = union({ invoices, paymentOrders });");
+  it("exports a named union of the members, with the columns they share", () => {
+    expect(tables).toMatch(
+      /export const owners = union\("owners", \{\s+members: \{ invoices, paymentOrders \},\s+columns: \{\s+id: guid\("id"\)\.notNull\(\),\s+title: text\("title"\)\.notNull\(\),\s+folderId: guid\("folder_id"\)\s+\}\s+\}\);/
+    );
+    expect(tables).toMatch(/export const documents = union\("documents", \{/);
+  });
+
+  it("declares the unions after the tables", () => {
+    expect(tables.indexOf("export const owners")).toBeGreaterThan(
+      tables.indexOf("export const folders")
+    );
   });
 
   it("stores a @belongsTo to a union as a keyless guid and a discriminator typed by the member aliases", () => {
@@ -503,11 +506,11 @@ describe("polymorphic relations", () => {
     );
   });
 
-  it("relates a @hasMany to an interface through each member's key", () => {
+  it("relates a @hasMany to an interface through the key its members share", () => {
     expect(tables).toMatch(
-      /documents: hasMany\(documents, \{\s+from: \[folders\.columns\.id\],\s+to: \{ invoices: \[invoices\.columns\.folderId\], paymentOrders: \[paymentOrders\.columns\.folderId\] \}\s+\}\)/
+      /documents: hasMany\(documents, \{\s+from: \[folders\.columns\.id\],\s+to: \[documents\.columns\.folderId\]\s+\}\)/
     );
-    expect(tables).toContain('folderId: guid("folder_id", "folders")');
+    expect(tables).toContain('folderId: guid("folder_id")');
   });
 
   it("keeps a member's reverse relation on the polymorphic key", () => {
@@ -555,6 +558,77 @@ describe("polymorphic relations: shared keys and discriminatorSuffix", () => {
   });
 });
 
+describe("unions of every interface and union", () => {
+  let tables: string;
+
+  beforeAll(() => {
+    const output = createTransformer({
+      relay: true,
+      dataSources: {
+        db: { type: "dsqlbase", default: true },
+        integrations: { type: "service" },
+      },
+      plugins: [dsqlbase()],
+    }).transform(/* GraphQL */ `
+      interface Timestamped {
+        createdAt: DateTime!
+      }
+
+      union Media = Photo | Video
+      union SearchHit = PhotoHit | VideoHit
+      union Linked = Photo | Integration
+
+      type Photo implements Timestamped @model {
+        id: ID!
+        caption: String!
+        width: Int!
+        createdAt: DateTime!
+      }
+
+      type Video implements Timestamped @model {
+        id: ID!
+        caption: String
+        width: Float!
+        createdAt: DateTime!
+      }
+
+      type Integration implements Timestamped @model @dataSource(name: integrations) {
+        id: ID!
+        createdAt: DateTime!
+      }
+
+      type PhotoHit {
+        score: Float!
+      }
+
+      type VideoHit {
+        score: Float!
+      }
+    `);
+
+    tables = output.files.find((file) => file.path === "dsqlbase/schema.ts")?.content ?? "";
+  });
+
+  it("emits a union no relation targets", () => {
+    expect(tables).toContain('export const medias = union("medias", {');
+  });
+
+  it("shares a field NOT NULL only when every member's column is", () => {
+    expect(tables).toMatch(/union\("medias", \{[^;]*caption: text\("caption"\)\s*[,}]/);
+  });
+
+  it("does not share a field the members store differently", () => {
+    expect(tables).not.toMatch(/union\("medias", \{[^;]*width:/);
+  });
+
+  it("skips Node, and unions or interfaces with a member that is not a table of this source", () => {
+    expect(tables).not.toMatch(/union\("nodes"/);
+    expect(tables).not.toMatch(/union\("searchHits"/);
+    expect(tables).not.toMatch(/union\("linkeds?"/);
+    expect(tables).not.toMatch(/union\("timestampeds?"/);
+  });
+});
+
 describe("polymorphic relations: errors", () => {
   it("rejects a union exported under a table's alias", () => {
     expect(() =>
@@ -582,128 +656,6 @@ describe("polymorphic relations: errors", () => {
   });
 });
 
-describe("embedded objects", () => {
-  let tables: string;
-
-  beforeAll(() => {
-    const output = createTransformer({ plugins: [dsqlbase()] }).transform(/* GraphQL */ `
-      enum Currency {
-        EUR
-        USD
-      }
-
-      type Money @embedded {
-        amount: Int!
-        currency: Currency!
-      }
-
-      type Geo @embedded {
-        lat: Float
-        lng: Float
-      }
-
-      type Address @embedded {
-        city: String!
-        geo: Geo
-        lines: [String!]
-      }
-
-      type Note {
-        text: String
-      }
-
-      type Product
-        @model
-        @index(name: "products_price_idx", columns: [{ field: "price.amount" }])
-        @unique(fields: ["address.geo.lat", "address.geo.lng"]) {
-        id: ID!
-        price: Money!
-        compareAt: Money
-        address: Address
-        tags: [String!]
-        prices: [Money!]
-        note: Note
-      }
-    `);
-
-    tables = output.files.find((file) => file.path === "dsqlbase/schema.ts")?.content ?? "";
-  });
-
-  it("declares an embedded type once, with its members as columns", () => {
-    expect(tables).toMatch(
-      /export const money = embedded\(\{\s+amount: int\("amount"\)\.notNull\(\),\s+currency: currencyEnum\.column\("currency"\)\.notNull\(\)\s+\}\);/
-    );
-  });
-
-  it("places a group in the table under the field's name", () => {
-    expect(tables).toContain('price: money.column("price")');
-  });
-
-  it("gives a nullable field of a type with required members a shape whose members are all nullable", () => {
-    expect(tables).toMatch(
-      /export const moneyNullable = embedded\(\{\s+amount: int\("amount"\),\s+currency: currencyEnum\.column\("currency"\)\s+\}\);/
-    );
-    expect(tables).toContain('compareAt: moneyNullable.column("compare_at")');
-  });
-
-  it("nests groups, and needs no second shape for a type whose members are all nullable", () => {
-    expect(tables).toMatch(
-      /export const geo = embedded\(\{\s+lat: real\("lat"\),\s+lng: real\("lng"\)\s+\}\);/
-    );
-    expect(tables).toMatch(/geo: geo\.column\("geo"\)/);
-    expect(tables).not.toContain("geoNullable");
-    expect(tables).toContain('address: addressNullable.column("address")');
-  });
-
-  it("declares nested shapes before the shapes and tables that use them", () => {
-    expect(tables.indexOf("export const geo ")).toBeLessThan(
-      tables.indexOf("export const addressNullable ")
-    );
-    expect(tables.indexOf("export const addressNullable ")).toBeLessThan(
-      tables.indexOf("export const products ")
-    );
-  });
-
-  it("emits the enum a member uses", () => {
-    expect(tables).toContain('$enum("currency_enum"');
-  });
-
-  it("stores lists, embedded items included, as jsonb arrays", () => {
-    expect(tables).toContain('tags: array("tags").$type<string[]>()');
-    expect(tables).toContain('prices: array("prices").$type<MoneyOwnFields[]>()');
-    expect(tables).toContain('lines: array("lines").$type<string[]>()');
-  });
-
-  it("stores any other object as a jsonb record", () => {
-    expect(tables).toContain('note: record("note").$type<NoteOwnFields>()');
-    expect(tables).not.toMatch(/\bjson\(/);
-  });
-
-  it("indexes members by path", () => {
-    expect(tables).toContain(
-      'products.index("products_price_idx").columns(c => [c.price.amount]);'
-    );
-    expect(tables).toContain("products.unique(c => [c.address.geo.lat, c.address.geo.lng]);");
-  });
-});
-
-describe("embedded objects: errors", () => {
-  it("rejects a shape exported under a table's alias", () => {
-    expect(() =>
-      createTransformer({ plugins: [dsqlbase()] }).transform(/* GraphQL */ `
-        type Items @embedded {
-          count: Int
-        }
-
-        type Item @model {
-          id: ID!
-          items: Items
-        }
-      `)
-    ).toThrow(/@embedded type Items would be exported as "items"/);
-  });
-});
-
 describe("column defaults", () => {
   let tables: string;
   let schema: string;
@@ -723,11 +675,6 @@ describe("column defaults", () => {
         updatedAt: DateTime! @defaultNow @default(onUpdate: "() => new Date().toISOString()")
       }
 
-      type Money @embedded {
-        amount: Int!
-        currency: String! @default(value: "\\"EUR\\"")
-      }
-
       type Product implements Timestamped @model {
         id: ID!
         name: String!
@@ -736,7 +683,6 @@ describe("column defaults", () => {
         token: UUID! @defaultRandom
         slug: String! @default(onCreate: "() => crypto.randomUUID()")
         touchedAt: DateTime @default(onUpdate: "() => new Date().toISOString()")
-        price: Money! @default(value: "{ amount: 0 }")
       }
     `);
 
@@ -765,19 +711,10 @@ describe("column defaults", () => {
     );
   });
 
-  it("emits a default on an @embedded member and on a group", () => {
-    expect(tables).toContain('currency: text("currency").notNull().default("EUR")');
-    expect(tables).toContain('price: money.column("price").default({ amount: 0 })');
-  });
-
   it("makes the fields filled on create optional in the create input", () => {
     expect(schema).toMatch(
-      /input CreateProductInput \{\s+id: ID\s+name: String!\s+status: Status\s+archived: Boolean\s+token: UUID\s+slug: String\s+touchedAt: DateTime\s+price: MoneyInput\s+createdAt: DateTime\s+updatedAt: DateTime\s+\}/
+      /input CreateProductInput \{\s+id: ID\s+name: String!\s+status: Status\s+archived: Boolean\s+token: UUID\s+slug: String\s+touchedAt: DateTime\s+createdAt: DateTime\s+updatedAt: DateTime\s+\}/
     );
-  });
-
-  it("keeps a field with only onUpdate as declared, and nested inputs too", () => {
-    expect(schema).toMatch(/input MoneyInput \{\s+amount: Int!\s+currency: String!\s+\}/);
   });
 
   it("makes them optional in the Zod create schema, following the input", () => {
@@ -863,22 +800,7 @@ describe("column defaults: errors", () => {
           meta: Meta
         }
       `)
-    ).toThrow(/Meta is neither, so Meta.rows has no column/);
-  });
-
-  it("rejects hooks on an @embedded group", () => {
-    expect(() =>
-      transform(/* GraphQL */ `
-        type Money @embedded {
-          amount: Int!
-        }
-
-        type Event @model {
-          id: ID!
-          fee: Money @default(onCreate: "() => ({ amount: 0 })")
-        }
-      `)
-    ).toThrow(/Event.fee is an @embedded group, which takes only @default\(value:\)/);
+    ).toThrow(/Meta is not one, so Meta.rows has no column/);
   });
 
   it("rejects a default other than @defaultRandom on the primary key", () => {

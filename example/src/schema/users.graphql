@@ -50,7 +50,11 @@ type User implements Timestamped & SoftDeletable & Versioned
   vendorMembership: VendorMember @hasOne @access(allow: [ADMIN, VENDOR])
 
   createdAt: DateTime @semanticNonNull @readOnly @defaultNow
-  updatedAt: DateTime @semanticNonNull @readOnly @defaultNow @default(onUpdate: "() => new Date().toISOString()")
+  updatedAt: DateTime
+    @semanticNonNull
+    @readOnly
+    @defaultNow
+    @default(onUpdate: "() => new Date().toISOString()")
   deletedAt: DateTime @serverOnly
   isArchived: Boolean @readOnly @default(value: "false")
 }

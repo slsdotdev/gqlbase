@@ -22,7 +22,7 @@ type Location =
   | "INPUT_FIELD_DEFINITION";
 
 export class DirectiveDefinitionNode extends WithDescriptionNode {
-  kind = Kind.DIRECTIVE_DEFINITION;
+  readonly kind = Kind.DIRECTIVE_DEFINITION;
   repeatable: boolean;
   locations: Location[];
   arguments?: InputValueNode[];
@@ -54,7 +54,9 @@ export class DirectiveDefinitionNode extends WithDescriptionNode {
       argument instanceof InputValueNode ? argument : InputValueNode.fromDefinition(argument);
 
     if (this.hasArgument(argumentNode.name)) {
-      throw new InvalidDefinitionError(`Argument ${argument.name} already exists on field ${this.name}`);
+      throw new InvalidDefinitionError(
+        `Argument ${argument.name} already exists on field ${this.name}`
+      );
     }
 
     this.arguments = this.arguments ?? [];

@@ -151,6 +151,25 @@ The stored outputs reference `<Type>OwnFields`: an object column in dsqlbase hol
 
 `createTransformer` takes the [transformer options](#transformer-options) at the top level, next to `plugins`, with the same defaults. `transform()` returns `{ schema, files }` merged with whatever each plugin's `output()` returns (`schemaTypes` holds the content of `schema.types.ts`). Nothing is written to disk; the CLI does that.
 
+## Migrating to dsqlbase 0.3
+
+The dsqlbase plugins generate a schema for dsqlbase `0.3`. Upgrade `dsqlbase` (and `@dsqlbase/core`, `@dsqlbase/migration`) with gqlbase.
+
+**Schema.**
+
+- `@embedded` is removed, since dsqlbase no longer has `embedded()`. Drop it: the type becomes a `jsonb` document (`record()`), like any other object field. DSQL cannot change a column's type in place, so an existing table needs a new column, a backfill (`jsonb_build_object(...)` over the old columns), then a switch.
+- `@sortable` is removed, and an object field no longer orders by its members (`orderBy: { price: { amount: desc } }`).
+- `<Type>FieldFilterInput` has `exists` only: the `where` on an object field's members is gone, and `<Type>FilterInput` is no longer generated for types that are not filtered as a model.
+
+**Database (dsqlbase).**
+
+- Tenancy scopes are dsqlbase row policies, not `tenantScope`. Every scoped table is a plain `table()`, its claim columns are `.readOnly().$onCreate(() => sql.claim(...))`, and it has a restrictive `<scope>_isolation` and a permissive `<scope>_access` policy ([Tenancy](./tenancy.md#database)). The tables and columns are unchanged, so no migration runs.
+- Client code: `$identityClaims(...)` → `$withClaims(...)`, `createClient({ tenancy: { enforce: false } })` → `createClient({ policies: { bypass: true } })`. A caller without a claim sees no rows instead of a `TenancyError`.
+- Relation keys are `guid("<col>")`; dsqlbase names their ids through the relations. A claim is a `guid()` only in a table where it keys a node, so it reads back as a raw uuid elsewhere.
+- Every interface and union whose members are all tables is a `union("<alias>", { members, columns })` with the [columns its members share](./dsqlbase.md#polymorphic-relations), whether a relation targets it or not.
+- Rows carry `__meta` and `__type` (were `$$meta` and `$$key`): `{ ...row, __typename: row.__meta.__typename }`.
+- dsqlbase's own client changes (`get`, `update` and `delete` by `key`, `paginatedQuery`, `$findByGlobalId(id)`) are in its changelog.
+
 ## Migrating from 0.1
 
 0.2.0 moves the base and Relay plugins into core, adds transformer options, and changes some output paths ([decision 0003](../decisions/0003-core-plugins-and-transformer-options.md)).
@@ -203,7 +222,7 @@ The stored outputs reference `<Type>OwnFields`: an object column in dsqlbase hol
 
 **Database (dsqlbase).**
 
-- List fields are `array()` and other object fields are `record()` columns, both `jsonb` (was `json`). DSQL cannot change a column's type in place: add the new column, backfill it, then switch. See [Embedded objects](./embedded-objects.md).
+- List fields are `array()` and other object fields are `record()` columns, both `jsonb` (was `json`). DSQL cannot change a column's type in place: add the new column, backfill it, then switch.
 - `$enum` is emitted only for enums a column uses, so an import of another enum from `dsqlbase/schema` fails; import it from `schema.types`.
 
 **Relations to unions and interfaces** ([Relations](./relations.md#union-and-interface-targets)).

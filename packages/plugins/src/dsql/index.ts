@@ -11,7 +11,6 @@ export {
   DsqlBaseDirective,
   DSQLBASE_DATA_SOURCE_TYPE,
   isDsqlBaseTable,
-  isEmbedded,
   getIndexes,
   getUniqueConstraints,
   isUnique,
@@ -22,7 +21,7 @@ export {
 } from "./DsqlBaseUtilsPlugin/index.js";
 
 /**
- * Registers the dsqlbase plugins: `DsqlBaseUtilsPlugin` (the `@index`, `@unique`, `@embedded` and column default directives) and the schema generator.
+ * Registers the dsqlbase plugins: `DsqlBaseUtilsPlugin` (the `@index`, `@unique` and column default directives) and the schema generator.
  *
  * @param options - `scalarMap` maps a scalar to a column (`{ type, dataType, options? }`, where `dataType` is a `dsqlbase/schema` builder or `safeint`); `emitOutput` returns the content as `output.dsqlBaseSchema`.
  */

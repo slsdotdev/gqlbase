@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decodeGlobalId } from "dsqlbase";
-import { dsqlUnscoped, migrate } from "../src/lib/dsql";
+import { dsql, dsqlUnscoped, migrate } from "../src/lib/dsql";
 import { cognitoIdentity, execute } from "./appsync";
 
 const CREATE_SAVED_SEARCH = /* GraphQL */ `
@@ -52,7 +52,7 @@ const scheduleInput = (dayOfWeek: string) => ({
   isActive: true,
 });
 
-describe("tenancy", () => {
+describe("tenancy policies", () => {
   beforeAll(async () => {
     await migrate();
   });
@@ -128,8 +128,42 @@ describe("tenancy", () => {
     it("stores the caller's claim on create", async () => {
       const row = await dsqlUnscoped.savedSearches.findOne({ where: { id: created?.id } });
 
-      // The claim is the key to User in some user-scoped table, so it is a users guid in all of them.
-      expect(decodeGlobalId(row?.userId ?? "")).toEqual({ key: "users", pk: { id: alice } });
+      // No relation pairs SavedSearch.userId with User, so the claim is stored as the uuid it is.
+      expect(row?.userId).toBe(alice);
+    });
+
+    it("reads across tenants only on the bypass client", async () => {
+      const all = await dsqlUnscoped.savedSearches.findMany({
+        where: { query: { in: ["honey", "kale"] } },
+      });
+      const policed = await dsql.savedSearches.findMany({
+        where: { query: { in: ["honey", "kale"] } },
+      });
+
+      expect(all.map((row) => row.query).sort()).toEqual(["honey", "kale"]);
+      expect(policed).toEqual([]);
+    });
+
+    it("leaves another tenant's row unchanged", async () => {
+      const updated = await dsql
+        .$withClaims({ userId: bob })
+        .savedSearches.update({
+          key: { id: created?.id ?? "" },
+          set: { query: "stolen" },
+          return: true as const,
+        });
+      const row = await dsqlUnscoped.savedSearches.findOne({ where: { id: created?.id } });
+
+      expect(updated).toBeNull();
+      expect(row?.query).toBe("honey");
+    });
+
+    it("refuses an insert without the claim", async () => {
+      await expect(
+        dsql.savedSearches.create({
+          data: { query: "nobody", filters: {}, notifyOnNewResults: false },
+        })
+      ).rejects.toThrow();
     });
 
     it("lists only the caller's rows", async () => {

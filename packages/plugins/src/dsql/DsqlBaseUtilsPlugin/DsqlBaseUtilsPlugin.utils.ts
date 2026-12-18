@@ -1,5 +1,5 @@
 import type { TransformerOptions } from "@gqlbase/core";
-import { DefinitionNode, FieldNode, isObjectNode, ObjectNode } from "@gqlbase/core/definition";
+import { FieldNode, ObjectNode } from "@gqlbase/core/definition";
 import { isInDataSourceType } from "@gqlbase/core/plugins";
 
 /** The data source type dsqlbase handles: `transform.dataSources: { db: { type: "dsqlbase" } }`. */
@@ -19,7 +19,6 @@ export const isDsqlBaseTable = (
 export const DsqlBaseDirective = {
   INDEX: "index",
   UNIQUE: "unique",
-  EMBEDDED: "embedded",
   DEFAULT: "default",
   DEFAULT_NOW: "defaultNow",
   DEFAULT_RANDOM: "defaultRandom",
@@ -39,14 +38,6 @@ export const getColumnDefault = (field: FieldNode): DsqlColumnDefault | null => 
   const directive = field.getDirective(DsqlBaseDirective.DEFAULT);
 
   return directive ? (directive.getArgumentsJSON() as DsqlColumnDefault) : null;
-};
-
-/**
- * An object type stored as a group of columns of each table that uses it (`embedded()`), rather than as one `jsonb`
- * document. Reads `@embedded`, so call it before `cleanup`.
- */
-export const isEmbedded = (node: DefinitionNode): node is ObjectNode => {
-  return isObjectNode(node) && node.hasDirective(DsqlBaseDirective.EMBEDDED);
 };
 
 export const DSQL_INDEX_COLUMN = "DsqlIndexColumn";

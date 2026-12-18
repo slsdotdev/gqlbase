@@ -50,11 +50,11 @@ const mediaAssetSubject = object("MediaAsset", {
     }
 
     // A union row's `__typename` comes from its member's meta; the spread does not narrow the row union.
-    return { ...subject, __typename: subject.$$meta.__typename } as MediaSubject;
+    return { ...subject, __typename: subject.__meta.__typename } as MediaSubject;
   },
 });
 
-// A member's reverse relation. Filtering by the parent's global id matches the discriminator too, so a row pointing
+// A member's reverse relation. The key holds a uuid of either member, so filter by the discriminator too: a row pointing
 // at another member with the same uuid is not listed.
 const mediaOf = (typeName: "Category" | "MarketLocation") =>
   resolver({
@@ -63,7 +63,10 @@ const mediaOf = (typeName: "Category" | "MarketLocation") =>
     resolve: async ({ source, args }) => {
       const { first, offset, limit } = pageOf(args);
       const rows = await dsql.mediaAssets.findMany({
-        where: { subjectId: { eq: source.id } },
+        where: {
+          subjectId: { eq: source.id },
+          subjectType: { eq: typeName === "Category" ? "categories" : "marketLocations" },
+        },
         orderBy: { createdAt: "asc", id: "asc" },
         limit,
         offset,

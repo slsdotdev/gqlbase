@@ -68,13 +68,13 @@ describe("indexes and unique constraints", () => {
       bakery = randomUUID();
 
       await dsql
-        .$identityClaims({ vendorId: farm })
+        .$withClaims({ vendorId: farm })
         .products.create({ data: product("sourdough") });
     });
 
     it("allows the same value under another leading column", async () => {
       await dsql
-        .$identityClaims({ vendorId: bakery })
+        .$withClaims({ vendorId: bakery })
         .products.create({ data: product("sourdough") });
 
       const rows = await dsqlUnscoped.products.findMany({ where: { slug: "sourdough" } });
@@ -84,7 +84,7 @@ describe("indexes and unique constraints", () => {
 
     it("rejects a duplicate of every column", async () => {
       await expect(
-        dsql.$identityClaims({ vendorId: farm }).products.create({ data: product("sourdough") })
+        dsql.$withClaims({ vendorId: farm }).products.create({ data: product("sourdough") })
       ).rejects.toThrow();
     });
   });
@@ -98,21 +98,21 @@ describe("indexes and unique constraints", () => {
       userId = randomUUID();
 
       await dsql
-        .$identityClaims({ userId })
+        .$withClaims({ userId })
         .reviewVotes.create({ data: { reviewId, vote: "HELPFUL", ...timestamps } });
     });
 
     it("rejects a second row with the same values", async () => {
       await expect(
         dsql
-          .$identityClaims({ userId })
+          .$withClaims({ userId })
           .reviewVotes.create({ data: { reviewId, vote: "HELPFUL", ...timestamps } })
       ).rejects.toThrow();
     });
 
     it("allows the same value in one of the columns", async () => {
       await dsql
-        .$identityClaims({ userId: randomUUID() })
+        .$withClaims({ userId: randomUUID() })
         .reviewVotes.create({ data: { reviewId, vote: "HELPFUL", ...timestamps } });
 
       const rows = await dsqlUnscoped.reviewVotes.findMany({ where: { reviewId } });

@@ -3,8 +3,9 @@ import { isCognito } from "@middy-appsync/graphql/utils";
 import type { AppSyncIdentity } from "aws-lambda";
 import { dsql } from "./dsql";
 
-// The tenancy claims of the caller, read from the Cognito token. A client derived with them fills the claims on every
-// write and filters by them on every read, nested joins included.
+// The tenancy claims of the caller, read from the Cognito token. A client derived with them renders them wherever the
+// generated row policies and claim columns read `sql.claim(...)`: every insert fills them, and every read and write is
+// filtered by them, nested joins included.
 
 export const userClaims = (identity: AppSyncIdentity) => {
   if (!isCognito(identity)) {
@@ -25,14 +26,15 @@ export const vendorClaims = (identity: AppSyncIdentity) => {
 };
 
 /** A client scoped to the calling user, for the `user` scope. */
-export const userDb = (identity: AppSyncIdentity) => dsql.$identityClaims(userClaims(identity));
+export const userDb = (identity: AppSyncIdentity) => dsql.$withClaims(userClaims(identity));
 
 /** A client scoped to the caller's vendor, for the `vendor` scope. */
-export const vendorDb = (identity: AppSyncIdentity) => dsql.$identityClaims(vendorClaims(identity));
+export const vendorDb = (identity: AppSyncIdentity) => dsql.$withClaims(vendorClaims(identity));
 
 /**
  * A client with every claim the caller has, for a lookup whose table is known only at runtime: none for a caller without
- * a Cognito identity. A table needing a claim the caller lacks throws `TenancyError` when the query is built.
+ * a Cognito identity. A claim the caller lacks renders as NULL, so a table that needs it shows no rows and refuses
+ * inserts.
  */
 export const callerDb = (identity: AppSyncIdentity | null) => {
   if (!identity || !isCognito(identity)) {
@@ -42,6 +44,6 @@ export const callerDb = (identity: AppSyncIdentity | null) => {
   const vendorId: unknown = identity.claims["custom:vendor_id"];
 
   return typeof vendorId === "string"
-    ? dsql.$identityClaims({ userId: identity.sub, vendorId })
-    : dsql.$identityClaims({ userId: identity.sub });
+    ? dsql.$withClaims({ userId: identity.sub, vendorId })
+    : dsql.$withClaims({ userId: identity.sub });
 };

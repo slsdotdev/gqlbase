@@ -125,7 +125,7 @@ The generated files import their own runtime packages; [Install](https://github.
 
 ## Directives and scalars
 
-`@model` generates operations and inputs; `@hasOne`, `@hasMany` and `@belongsTo` declare relations; `@readOnly`, `@writeOnly`, `@serverOnly`, `@clientOnly`, `@createOnly`, `@updateOnly` and `@filterOnly` control where a field appears. The core also declares `@scope` (tenancy), `@dataSource`, `@sortable`, `@constraint` and `@semanticNonNull`, and the scalars `DateTime`, `Date`, `Time`, `Timestamp`, `SafeInt`, `UUID`, `GUID`, `URL`, `EmailAddress`, `PhoneNumber`, `IPAddress` and `JSON`.
+`@model` generates operations and inputs; `@hasOne`, `@hasMany` and `@belongsTo` declare relations; `@readOnly`, `@writeOnly`, `@serverOnly`, `@clientOnly`, `@createOnly`, `@updateOnly` and `@filterOnly` control where a field appears. The core also declares `@scope` (tenancy), `@dataSource`, `@constraint` and `@semanticNonNull`, and the scalars `DateTime`, `Date`, `Time`, `Timestamp`, `SafeInt`, `UUID`, `GUID`, `URL`, `EmailAddress`, `PhoneNumber`, `IPAddress` and `JSON`.
 
 The [directive reference](https://github.com/slsdotdev/gqlbase/blob/main/docs/guide/README.md#directive-quick-reference) lists every directive with its arguments, including the generators' own.
 

@@ -1,5 +1,5 @@
-import { query, defineResolvers, Unauthorized } from "@middy-appsync/graphql";
-import { decodeGlobalId, TenancyError } from "dsqlbase";
+import { query, defineResolvers } from "@middy-appsync/graphql";
+import { decodeGlobalId } from "dsqlbase";
 import { callerDb, vendorClaims } from "../lib/claims";
 import { INTEGRATION_NODE_KEY, integrationsService } from "../lib/integrations";
 import type { Node } from "../../generated/appsync/middy-appsync.types";
@@ -8,8 +8,8 @@ import type { Node } from "../../generated/appsync/middy-appsync.types";
 const hidden = new Set(["importJobs"]);
 
 // The id names its node: an integration is the integrations service's, anything else a dsqlbase table, read through
-// a client scoped to the caller, so another tenant's row is a miss, and a node in a scope whose claim the caller lacks is
-// unauthorized. A malformed id throws.
+// a client with the caller's claims. The row policies apply, so another tenant's row is a miss, and so is a row in a
+// scope whose claim the caller lacks (the claim renders NULL, which matches nothing). A malformed id throws.
 const node = query({
   node: async ({ args, identity }) => {
     const { key } = decodeGlobalId(args.id);
@@ -24,14 +24,10 @@ const node = query({
       return record && { ...record, __typename: "Integration" as const };
     }
 
-    const row = await callerDb(identity)
-      .$findByGlobalId({ id: args.id })
-      .catch((error: unknown) => {
-        throw error instanceof TenancyError ? new Unauthorized() : error;
-      });
+    const row = await callerDb(identity).$findByGlobalId(args.id);
 
     // `__typename` comes from the table's meta; the spread does not narrow the row union, hence the cast.
-    return row && ({ ...row, __typename: row.$$meta.__typename } as Node);
+    return row && ({ ...row, __typename: row.__meta.__typename } as Node);
   },
 });
 

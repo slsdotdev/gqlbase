@@ -164,7 +164,7 @@ The built-in inputs are added in `before()`: `IDFilterInput`, `StringFilterInput
 
 ### Object fields
 
-A field typed as an object or interface is filtered through `<Type>FieldFilterInput`: `exists` on the value itself, and `where` on its members. Operators on the object itself sit beside `where`, so a member named like an operator is never ambiguous.
+A field typed as an object, interface or union is a stored document, filtered through `<Type>FieldFilterInput` by whether it is set:
 
 ```graphql
 input ProductFilterInput {
@@ -177,26 +177,11 @@ input ProductFilterInput {
 
 input PricingModelFieldFilterInput {
   exists: Boolean
-  where: PricingModelFilterInput
-}
-
-input PricingModelFilterInput {
-  amount: FloatFilterInput
-  currency: StringFilterInput
-  and: [PricingModelFilterInput!]
-  or: [PricingModelFilterInput!]
-  not: PricingModelFilterInput
 }
 ```
 
-```graphql
-{ status: { eq: ACTIVE }, pricingModel: { where: { amount: { lte: 50 } } } }
-```
-
-- `where` follows the same rules as a model's filter, with its own `and`, `or` and `not`, to any depth. A type that refers to itself reuses its filter.
-- A union field gets `exists` only: its members share no fields.
+- There is no `where` on the members: no backend filters a document by them (dsqlbase stores it as one `jsonb` column; see [dsqlbase](./dsqlbase.md#filters-and-orderby)). Up to 0.4 the input also had `where: <Type>FilterInput`; drop it from client operations.
 - Lists of objects are not filterable. See [Known gaps](../internals/known-gaps.md).
-- dsqlbase runs a nested `where` only on an [`@embedded`](./embedded-objects.md) field (a dsqlbase plugin directive), whose members are columns; on any other object it is a `jsonb` document filtered by `exists` (see [dsqlbase](./dsqlbase.md)). AppSync DynamoDB resolvers drop it (see [AppSync](./appsync.md#dynamodb-filters)).
 
 #### Migrating from the 0.1 operators
 
@@ -237,7 +222,7 @@ products(filter: ProductFilterInput, orderBy: ProductOrderByInput, first: Int, a
 ```
 
 - **Sortable fields** are the non-list scalar and enum fields the filter accepts (see [Filter inputs](#filter-inputs)): `@readOnly` fields such as `createdAt` included, `@serverOnly`, `@clientOnly` and unreadable `@writeOnly` fields excluded. There is no opt-out. A target with no sortable field gets no `orderBy`.
-- **A field of a `@sortable` object** orders by its members, through the object's own `<Type>OrderByInput`: `orderBy: { price: { amount: desc } }`. `@sortable` (OBJECT) is declared by `FilterPlugin` and removed from the output schema. Put it on a type whose members your backend can order by; the dsqlbase plugin sets it on [`@embedded`](./embedded-objects.md) types. A field of any other object type cannot be sorted.
+- **Object fields** cannot be sorted.
 - **Priority follows the input type, not the client.** GraphQL does not keep the key order of an input object: graphql-js, for one, rebuilds it in the order the type declares its fields. With `{ price: desc, name: asc }`, `name` (declared first) decides first, and `price` breaks ties. Declare fields in the order they should take priority, or sort by one key.
 - The value passes to dsqlbase's `orderBy` unchanged, apart from explicit `null`s. Add a unique key (`id`) last for a stable order across pages.
 - An `orderBy` argument declared in the source is kept as is.

@@ -40,11 +40,11 @@ The generators only write files. The files they write import these packages, whi
 | Generator | Generated file imports | Install |
 | --- | --- | --- |
 | Zod ([zod.md](./zod.md)) | `zod/v4` | `zod@^4` (or `^3.25`, which ships `zod/v4`) |
-| dsqlbase ([dsqlbase.md](./dsqlbase.md)) | `dsqlbase/schema`; `@dsqlbase/core` when a column is `SafeInt` ([why](./dsqlbase.md#safeint-columns)) | `dsqlbase@^0.2`, and `@dsqlbase/core@^0.2` as a direct dependency for `SafeInt` |
+| dsqlbase ([dsqlbase.md](./dsqlbase.md)) | `dsqlbase/schema`; `dsqlbase` (`sql`) when a model is in a [tenancy](./tenancy.md#database) scope; `@dsqlbase/core` when a column is `SafeInt` ([why](./dsqlbase.md#safeint-columns)) | `dsqlbase@^0.3`, and `@dsqlbase/core@^0.3` as a direct dependency for `SafeInt` |
 | Middy AppSync ([appsync.md](./appsync.md)) | `@middy-appsync/graphql` (module augmentation), `aws-lambda` (types only) | `@middy-appsync/graphql@^0.1.5`, `@types/aws-lambda` |
 | AppSync DynamoDB filter ([appsync.md](./appsync.md#dynamodb-filters)) | `@aws-appsync/utils` | `@aws-appsync/utils` (only with `dynamoDBFilter: true`) |
 
-dsqlbase is `0.x`, so a minor release can change its API. The generated schema targets dsqlbase `0.2`.
+dsqlbase is `0.x`, so a minor release can change its API. The generated schema targets dsqlbase `0.3`.
 
 ## Next
 
