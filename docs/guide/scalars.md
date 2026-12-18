@@ -6,20 +6,20 @@ _Audience: people using the built-in scalars or adding their own._
 
 `ScalarsPlugin` (`packages/core/src/plugins/ScalarsPlugin/ScalarsPlugin.ts`, a core plugin) declares these scalars. Each carries a type hint, and `@specifiedBy` where a specification exists (`GUID` has none). The per-generator mappings live in each generator's utils file (paths in [the last section](#adding-a-built-in-scalar-contributors)).
 
-| Scalar | Type hint | TS | Zod | dsqlbase column | AppSync |
-| --- | --- | --- | --- | --- | --- |
-| `DateTime` | string | `string` | `z.iso.datetime()` | `timestamp(…, { mode: "iso" })` | `AWSDateTime` |
-| `Date` | string | `string` | `z.iso.date()` | `date(…, { mode: "iso" })` | `AWSDate` |
-| `Time` | string | `string` | `z.iso.time()` | `time(…, { mode: "iso" })` | `AWSTime` |
-| `Timestamp` | number | `number` | `z.number()` | `timestamp` | `AWSTimestamp` |
-| `SafeInt` | number | `number` | `z.number().int()` | `safeint` (local, see below) | `Long` |
-| `UUID` | id | `string` | `z.uuid()` | `uuid` | `ID` |
-| `GUID` | id | `string` | `z.string()` | `guid` (see below) | `ID` |
-| `URL` | string | `string` | `z.url()` | `text` | `AWSURL` |
-| `EmailAddress` | string | `string` | `z.email()` | `text` | `AWSEmail` |
-| `PhoneNumber` | string | `string` | `z.e164()` | `text` | `AWSPhone` |
-| `IPAddress` | string | `string` | `z.ip()` | `text` | `AWSIPAddress` |
-| `JSON` | object | `Record<string, unknown>` | `z.record(z.string(), z.unknown())` | `json` | `AWSJSON` |
+| Scalar | Type hint | TS | Zod | dsqlbase column | AppSync | Yoga ([graphql-scalars](./yoga.md#scalars)) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `DateTime` | string | `string` | `z.iso.datetime()` | `timestamp(…, { mode: "iso" })` | `AWSDateTime` | `DateTimeResolver` |
+| `Date` | string | `string` | `z.iso.date()` | `date(…, { mode: "iso" })` | `AWSDate` | `DateResolver` |
+| `Time` | string | `string` | `z.iso.time()` | `time(…, { mode: "iso" })` | `AWSTime` | `LocalTimeResolver` |
+| `Timestamp` | number | `number` | `z.number()` | `timestamp` | `AWSTimestamp` | `TimestampResolver` |
+| `SafeInt` | number | `number` | `z.number().int()` | `safeint` (local, see below) | `Long` | `SafeIntResolver` |
+| `UUID` | id | `string` | `z.uuid()` | `uuid` | `ID` | `UUIDResolver` |
+| `GUID` | id | `string` | `z.string()` | `guid` (see below) | `ID` | none (`ID`) |
+| `URL` | string | `string` | `z.url()` | `text` | `AWSURL` | `URLResolver` |
+| `EmailAddress` | string | `string` | `z.email()` | `text` | `AWSEmail` | `EmailAddressResolver` |
+| `PhoneNumber` | string | `string` | `z.e164()` | `text` | `AWSPhone` | `PhoneNumberResolver` |
+| `IPAddress` | string | `string` | `z.ip()` | `text` | `AWSIPAddress` | `IPResolver` |
+| `JSON` | object | `Record<string, unknown>` | `z.record(z.string(), z.unknown())` | `json` | `AWSJSON` | `JSONObjectResolver` |
 
 GraphQL's own scalars map as follows:
 
@@ -95,6 +95,7 @@ With the hint alone, every generator works through its hint fallback (the table 
 | AppSync schema | `appsyncPreset({ scalarMappings: { Decimal: "String" } })` | Only when the hint is `unknown` or missing; the transform throws otherwise. |
 | dsqlbase | `dsqlbase({ scalarMap: { Decimal: { type: "string", dataType: "numeric" } } })` ([options](./dsqlbase.md#options)) | No |
 | Zod | `zodSchemaGeneratorPlugin({ scalars: { Decimal: "z.string().regex(/^-?\\d+(\\.\\d+)?$/)" } })` ([Zod](./zod.md#scalars)) | No |
+| Yoga | `graphQLYogaPlugin({ scalars: { Decimal: "<Export>Resolver" } })`, naming a `graphql-scalars` export ([Yoga](./yoga.md#scalars)) | No. Without one the scalar is passed through unvalidated, with a warning. |
 | TS | none. Only the hint is used. | — |
 
 There is deliberately no single place to declare everything about a scalar: the schema declares what the scalar *is* (its hint), and each generator decides how to represent it.
@@ -107,6 +108,7 @@ A new scalar in `ScalarsPlugin` must be added to:
   - `packages/plugins/src/appsync/AppSyncUtilsPlugin/AppSyncUtilsPlugin.utils.ts` (`BaseScalarMappings`)
   - `packages/plugins/src/zod/ZodSchemaGeneratorPlugin/ZodSchemaGeneratorPlugin.utils.ts` (`CUSTOM_SCALAR_ZOD_MAP`)
   - `packages/plugins/src/dsql/DsqlBaseSchemaGeneratorPlugin/DsqlBaseSchemaGeneratorPlugin.utils.ts` (`SCALAR_TYPE_MAP`)
+  - `packages/plugins/src/yoga/GraphQLYogaPlugin/GraphQLYogaPlugin.utils.ts` (`BASE_SCALAR_RESOLVERS`): the `graphql-scalars` export must accept the formats the other outputs do
 
 A new *hint* value touches even more places:
 - `TypeHintValue`;
@@ -127,5 +129,5 @@ This is a plugin-author tool, not something to put in application schemas.
 ## Related
 
 - [Models](./models.md) — filter operator sets
-- [AppSync](./appsync.md), [Zod](./zod.md), [dsqlbase](./dsqlbase.md)
+- [AppSync](./appsync.md), [GraphQL Yoga](./yoga.md), [Zod](./zod.md), [dsqlbase](./dsqlbase.md)
 - [Known gaps](../internals/known-gaps.md)

@@ -1,7 +1,7 @@
 # 0013 — Schema types and Zod row schemas describe the declared schema
 
 - **Date:** 2026-10-23
-- **Status:** accepted
+- **Status:** accepted, amended by [0015](./0015-type-part-names.md)
 - **Proposal:** `schema-types-declared-shape.md`
 
 ## Context

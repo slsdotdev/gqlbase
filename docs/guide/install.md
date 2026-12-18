@@ -7,7 +7,7 @@ gqlbase is published as a set of `@gqlbase/*` packages that are versioned togeth
 | Package | Contents |
 | --- | --- |
 | `@gqlbase/cli` | The `gqlbase` binary, `defineConfig` (`@gqlbase/cli/config`), file watching |
-| `@gqlbase/plugins` | Optional plugins and presets (`appsyncPreset`; subpaths `/zod`, `/dsql`) |
+| `@gqlbase/plugins` | Optional plugins and presets (`appsyncPreset`; subpaths `/zod`, `/dsql`, `/yoga`) |
 | `@gqlbase/core` | Transformer engine, plugin API, definition node classes, and the core plugins every transformer registers (`@gqlbase/core/plugins`) |
 | `@gqlbase/shared` | Logger, file I/O, error classes, formatting helpers |
 | `gqlbase` | Meta-package: the `gqlbase` binary plus re-exports of the packages above (see below) |
@@ -29,7 +29,7 @@ The meta-package re-exports the scoped packages under shorter paths. They are in
 | `gqlbase` | `createTransformer`, `GraphQLTransformer` from `@gqlbase/core` |
 | `gqlbase/config` | `@gqlbase/cli/config` |
 | `gqlbase/plugins` | `@gqlbase/plugins` |
-| `gqlbase/plugins/<name>` (`appsync`, `zod`, `dsql`) | `@gqlbase/plugins/<name>` |
+| `gqlbase/plugins/<name>` (`appsync`, `zod`, `dsql`, `yoga`) | `@gqlbase/plugins/<name>` |
 
 Import from `gqlbase` when it is the only package you installed. The scoped imports resolve only where `@gqlbase/*` is hoisted (npm does this; pnpm and Yarn PnP do not). Installing `@gqlbase/cli` and `@gqlbase/plugins` directly also works; the repository's `example/` project does that (`example/gqlbase.config.js`).
 
@@ -42,6 +42,7 @@ The generators only write files. The files they write import these packages, whi
 | Zod ([zod.md](./zod.md)) | `zod/v4` | `zod@^4` (or `^3.25`, which ships `zod/v4`) |
 | dsqlbase ([dsqlbase.md](./dsqlbase.md)) | `dsqlbase/schema`; `dsqlbase` (`sql`) when a model is in a [tenancy](./tenancy.md#database) scope; `@dsqlbase/core` when a column is `SafeInt` ([why](./dsqlbase.md#safeint-columns)) | `dsqlbase@^0.3`, and `@dsqlbase/core@^0.3` as a direct dependency for `SafeInt` |
 | Middy AppSync ([appsync.md](./appsync.md)) | `@middy-appsync/graphql` (module augmentation), `aws-lambda` (types only) | `@middy-appsync/graphql@^0.1.5`, `@types/aws-lambda` |
+| GraphQL Yoga ([yoga.md](./yoga.md)) | `graphql`, `graphql-scalars`, `@graphql-tools/merge` | `graphql-yoga`, `graphql-scalars`, `@graphql-tools/merge` |
 | AppSync DynamoDB filter ([appsync.md](./appsync.md#dynamodb-filters)) | `@aws-appsync/utils` | `@aws-appsync/utils` (only with `dynamoDBFilter: true`) |
 
 dsqlbase is `0.x`, so a minor release can change its API. The generated schema targets dsqlbase `0.3`.

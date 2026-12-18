@@ -1,7 +1,7 @@
 # 0006 — Schema types as parts; AppSync types under the API's names; `@computed`
 
 - **Date:** 2026-10-03
-- **Status:** accepted, amended by [0013](./0013-schema-types-declared-shape.md)
+- **Status:** accepted, amended by [0013](./0013-schema-types-declared-shape.md), [0015](./0015-type-part-names.md) and [0016](./0016-yoga-resolvers.md)
 - **Proposal:** `field-resolvers.md`
 
 ## Context

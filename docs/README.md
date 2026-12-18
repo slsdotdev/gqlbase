@@ -26,6 +26,7 @@ This directory is the one reference for `gqlbase`. It serves people using the li
 - Generator guides:
   - [Relay](./guide/relay.md)
   - [AppSync](./guide/appsync.md)
+  - [GraphQL Yoga](./guide/yoga.md)
   - [Zod](./guide/zod.md)
   - [dsqlbase](./guide/dsqlbase.md)
 

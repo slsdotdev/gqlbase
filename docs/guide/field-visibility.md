@@ -24,7 +24,7 @@ Two core rules decide where a field goes:
 - **The client schema:** `isPublicSchemaField(field, parent)` (`packages/core/src/plugins/SchemaGeneratorPlugin/SchemaGeneratorPlugin.utils.ts`). A field is public unless it is `@serverOnly`, `@writeOnly` or internal. The public SDL and the AppSync resolver types use it.
 - **Server code:** `isSchemaTypeField(field, parent)` (`packages/core/src/plugins/ModelTypesGeneratorPlugin/ModelTypesGeneratorPlugin.utils.ts`). Every field but gqlbase's internal ones. The TS schema types and the Zod object schemas use it, since server code reads hidden fields too.
 
-The inputs apply their own rules, and the Zod create/update schemas follow the inputs. The database and the AppSync `<Type>Source` types describe the stored row. The table was derived from the code:
+The inputs apply their own rules, and the Zod create/update schemas follow the inputs. The database and the AppSync `<Type>$Source` types describe the stored row. The table was derived from the code:
 
 - **SDL**: `UtilitiesPlugin.cleanup` and `SchemaGeneratorPlugin`.
 - **GraphQL inputs**: `ModelPlugin.utils.ts`; filters: `FilterPlugin.utils.ts`.
@@ -46,7 +46,7 @@ The entries were checked by running the transformer.
 | `@createOnly` | ✓ | ✓ | — | — ² | ✓ | ✓ | ✓ / — | ✓ |
 | `@updateOnly` | ✓ | — | ✓ | — ² | ✓ | ✓ | — / ✓ | ✓ |
 | `@filterOnly` | ✓ | — ² | — ² | ✓ | ✓ | ✓ | — / — ² | ✓ |
-| relation field (`@hasOne`…) | ✓ | — | — | — | ✓ (optional, in `<Type>Relations`) | — | — / — | relation, not a column |
+| relation field (`@hasOne`…) | ✓ | — | — | — | ✓ (optional, in `<Type>$Relations`) | — | — / — | relation, not a column |
 | tenancy claim (added, `@serverOnly`, see [Tenancy](./tenancy.md)) | — | — | — | — | ✓ | ✓ | — / — | ✓ |
 | relation key (added, `@serverOnly @writeOnly`) | — | — | — | — | ✓ | ✓ | — / — | ✓ |
 
@@ -56,9 +56,9 @@ The entries were checked by running the transformer.
 Notes:
 
 - **"Public SDL type"** is the object type in `schema.graphql` and `appsync/schema.graphql`. `@writeOnly` and `@serverOnly` fields are removed during `cleanup`. The other utility directives are stripped and their fields kept.
-- **Generators see the schema before cleanup.** Code generators run in the `generate` phase, which comes *before* `cleanup`, so they still see `@serverOnly` and `@writeOnly` fields and relation keys. The TS schema types, the Zod object schemas and the tables keep them; the AppSync resolver types leave them out with `isPublicSchemaField`, and `<Type>Source` adds them back for a resolver's parent. See [Architecture](../internals/architecture.md).
+- **Generators see the schema before cleanup.** Code generators run in the `generate` phase, which comes *before* `cleanup`, so they still see `@serverOnly` and `@writeOnly` fields and relation keys. The TS schema types, the Zod object schemas and the tables keep them; the AppSync resolver types leave them out with `isPublicSchemaField`, and `<Type>$Source` adds them back for a resolver's parent. See [Architecture](../internals/architecture.md).
 - **Zod create/update schemas match the GraphQL inputs.** `Create<Model>InputSchema` has exactly the fields of `Create<Model>Input`, and the update schema those of `Update<Model>Input`. Values the server sets (`@readOnly`, `@serverOnly`, relation keys) are added by the resolver after validation.
-- **The Middy AppSync resolver types** list only public fields, so `@serverOnly` operations get no entry, and each type's AppSync version omits its hidden fields. A resolver's `source` is typed `<Type>Source` when the parent type has hidden stored fields, so resolvers can read relation keys and `@serverOnly` values from the parent row. They are optional there, since nothing makes the parent's resolver return them (see [AppSync](./appsync.md)).
+- **The Middy AppSync resolver types** list only public fields, so `@serverOnly` operations get no entry, and each type's AppSync version omits its hidden fields. A resolver's `source` is typed `<Type>$Source` when the parent type has hidden stored fields, so resolvers can read relation keys and `@serverOnly` values from the parent row. They are optional there, since nothing makes the parent's resolver return them (see [AppSync](./appsync.md)).
 - **Unused definitions are removed from the schemas, not from the types.** A type, input, enum, union or scalar that nothing public reaches is removed from `schema.graphql` and the AppSync schema (`collectPublicDefinitions`), and gets no AppSync resolver type. The TS schema types and Zod keep every definition the source declares, and everything reachable from those or from the operations through non-internal fields (`collectSchemaTypeDefinitions`). Definitions a plugin adds that nothing uses, such as the filter input of an unused scalar, stay out.
 - **Directives stay on the type that declares them.** Visibility directives on a non-model object type apply to that type's own `<Type>Input` (see [Models](./models.md#mutation-inputs)); they are not inherited from the field that embeds it.
 

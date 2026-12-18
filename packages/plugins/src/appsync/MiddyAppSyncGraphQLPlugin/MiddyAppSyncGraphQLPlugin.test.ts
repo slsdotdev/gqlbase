@@ -54,19 +54,19 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
 
   it("declares the AppSync version of a type from its own fields, without the hidden ones, and its relations", () => {
     expect(content).toMatch(
-      /export type Category = WithTypename<Omit<CategoryOwnFields, "importRef" \| "deletedAt" \| "visibility" \| "parentId"> & \{\s+parent\?: Maybe<Category>;\s+\}, "Category">;/
+      /export type Category = WithTypename<Omit<Category\$OwnFields, "importRef" \| "deletedAt" \| "visibility" \| "parentId"> & \{\s+parent\?: Maybe<Category>;\s+\}, "Category">;/
     );
   });
 
-  it("types source as <Type>Source, with the hidden fields optional, since the parent's result leaves them out", () => {
+  it("types source as <Type>$Source, with the hidden fields optional, since the parent's result leaves them out", () => {
     expect(content).toContain(
-      'export type CategorySource = Category & Partial<Pick<CategoryOwnFields, "importRef" | "deletedAt" | "visibility" | "parentId">>;'
+      'export type Category$Source = Category & Partial<Pick<Category$OwnFields, "importRef" | "deletedAt" | "visibility" | "parentId">>;'
     );
-    expect(content).toMatch(/parent: \{\s+source: CategorySource;/);
+    expect(content).toMatch(/parent: \{\s+source: Category\$Source;/);
   });
 
-  it("leaves hidden relation fields out of <Type>Source", () => {
-    const source = content.match(/export type CategorySource = [^;]*;/)?.[0] ?? "";
+  it("leaves hidden relation fields out of <Type>$Source", () => {
+    const source = content.match(/export type Category\$Source = [^;]*;/)?.[0] ?? "";
 
     expect(source).toContain("parentId");
     expect(source).not.toMatch(/"parent"/);
@@ -92,7 +92,7 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
     expect(reExports).toMatch(/\bCreateCategoryInput\b/);
     expect(reExports).not.toContain("OwnFields");
     expect(content).toMatch(
-      /import type \{[^}]*\bCategoryOwnFields\b[^}]*\} from "\.\.\/schema\.types\.js";/
+      /import type \{[^}]*\bCategory\$OwnFields\b[^}]*\} from "\.\.\/schema\.types\.js";/
     );
   });
 
@@ -132,9 +132,9 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
         output.files.find((file) => file.path === "appsync/middy-appsync.types.ts")?.content ?? "";
     });
 
-    it("puts a claim on the resolver's <Type>Source, optional though it is non-null", () => {
+    it("puts a claim on the resolver's <Type>$Source, optional though it is non-null", () => {
       expect(resolverTypes).toMatch(
-        /export type ProductSource = Product & Partial<Pick<ProductOwnFields, "[^;]*\bvendorId\b/
+        /export type Product\$Source = Product & Partial<Pick<Product\$OwnFields, "[^;]*\bvendorId\b/
       );
     });
   });
@@ -173,10 +173,10 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
 
     it("overrides an own field that holds a type with hidden fields", () => {
       expect(resolverTypes).toContain(
-        'export type Address = WithTypename<Omit<AddressOwnFields, "geoHash">, "Address">;'
+        'export type Address = WithTypename<Omit<Address$OwnFields, "geoHash">, "Address">;'
       );
       expect(resolverTypes).toMatch(
-        /export type Store = WithTypename<Override<StoreOwnFields, \{\s+address: Address;\s+\}>, "Store">;/
+        /export type Store = WithTypename<Override<Store\$OwnFields, \{\s+address: Address;\s+\}>, "Store">;/
       );
     });
 
@@ -240,7 +240,7 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
 
     it("overrides an own field that holds a type AppSync changes", () => {
       expect(resolverTypes).toMatch(
-        /export type Feed = WithTypename<Override<FeedOwnFields, \{\s+items: FeedItem\[\];\s+\}>, "Feed">;/
+        /export type Feed = WithTypename<Override<Feed\$OwnFields, \{\s+items: FeedItem\[\];\s+\}>, "Feed">;/
       );
       expect(resolverTypes).toMatch(
         /feed: \{\s+source: null;\s+args: Record<string, never>;\s+result: Feed;/
@@ -249,7 +249,7 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
 
     it("reuses the own fields of a type AppSync does not change", () => {
       expect(resolverTypes).toContain(
-        'export type Article = WithTypename<ArticleOwnFields, "Article">;'
+        'export type Article = WithTypename<Article$OwnFields, "Article">;'
       );
     });
   });
@@ -293,16 +293,16 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
 
     it("types a computed field, stored or not, next to relations", () => {
       expect(resolverTypes).toMatch(
-        /summary: \{\s+source: ReportSource;\s+args: Record<string, never>;\s+result: Scalars\["String"\]\["output"\];/
+        /summary: \{\s+source: Report\$Source;\s+args: Record<string, never>;\s+result: Scalars\["String"\]\["output"\];/
       );
-      expect(resolverTypes).toMatch(/score: \{\s+source: ReportSource;/);
-      expect(resolverTypes).toMatch(/author: \{\s+source: ReportSource;/);
+      expect(resolverTypes).toMatch(/score: \{\s+source: Report\$Source;/);
+      expect(resolverTypes).toMatch(/author: \{\s+source: Report\$Source;/);
       expect(resolverTypes).not.toMatch(/title: \{\s+source:/);
     });
 
     it("lets the parent's resolver leave computed fields out", () => {
       expect(resolverTypes).toMatch(
-        /export type Report = WithTypename<WithOptional<Omit<ReportOwnFields, "authorId">, "summary" \| "score"> & \{\s+author\?: Maybe<Author>;\s+\}, "Report">;/
+        /export type Report = WithTypename<WithOptional<Omit<Report\$OwnFields, "authorId">, "summary" \| "score"> & \{\s+author\?: Maybe<Author>;\s+\}, "Report">;/
       );
       expect(resolverTypes).toMatch(
         /latest: \{\s+source: null;\s+args: Record<string, never>;\s+result: Report\[\];/
@@ -320,9 +320,9 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
     });
 
     it("types every public field with resolvers: all, and the same fields stay optional", () => {
-      expect(allTypes).toMatch(/title: \{\s+source: ReportSource;/);
+      expect(allTypes).toMatch(/title: \{\s+source: Report\$Source;/);
       expect(allTypes).toMatch(
-        /WithOptional<Omit<ReportOwnFields, "authorId">, "summary" \| "score">/
+        /WithOptional<Omit<Report\$OwnFields, "authorId">, "summary" \| "score">/
       );
     });
 
@@ -360,6 +360,36 @@ describe("MiddyAppSyncGraphQLPlugin", () => {
         `)
       ).toThrow(/@computed on Post.cache: the field is not in the public schema/);
     });
+  });
+
+  it("names the source with $, so a schema type named <Type>Source does not clash", () => {
+    const output = createTransformer({ plugins: [appsyncPreset()] }).transform(/* GraphQL */ `
+      enum ProductSource {
+        IMPORT
+        MANUAL
+      }
+
+      type Product @model {
+        id: ID!
+        source: ProductSource!
+        costPrice: Int @serverOnly
+        vendor: Vendor @belongsTo
+      }
+
+      type Vendor @model {
+        id: ID!
+      }
+    `);
+    const types =
+      output.files.find((file) => file.path === "appsync/middy-appsync.types.ts")?.content ?? "";
+
+    expect(types).toMatch(
+      /export type Product\$Source = Product & Partial<Pick<Product\$OwnFields, "costPrice" \| "vendorId">>;/
+    );
+    expect(types).toMatch(/vendor: \{\s+source: Product\$Source;/);
+    expect(types).toMatch(
+      /export type \{[^}]*\bProductSource\b[^}]*\} from "\.\.\/schema\.types\.js";/
+    );
   });
 
   it("throws when the schema declares a utility type name", () => {

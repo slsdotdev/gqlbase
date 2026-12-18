@@ -65,7 +65,7 @@ Each schema guards one boundary:
 
 What a client receives is not validated with Zod: the GraphQL schema leaves out the hidden fields.
 
-A service that keeps fields of its own, which the API must not see, does not declare them in the schema. It types them itself (`IntegrationOwnFields & { accessToken: string }`), and parses its response with `<Type>Schema`, which drops them. `example/src/lib/integrations.ts` does this. A field in the schema, even a `@serverOnly` one, is part of what the service returns to the API.
+A service that keeps fields of its own, which the API must not see, does not declare them in the schema. It types them itself (`Integration$OwnFields & { accessToken: string }`), and parses its response with `<Type>Schema`, which drops them. `example/src/lib/integrations.ts` does this. A field in the schema, even a `@serverOnly` one, is part of what the service returns to the API.
 
 
 | Scalar | Zod |

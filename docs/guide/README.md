@@ -2,7 +2,7 @@
 
 _Audience: people using gqlbase to generate a schema and code for their application._
 
-gqlbase reads GraphQL SDL annotated with directives (`@model`, `@hasMany`, `@readOnly`, …), transforms it into a complete schema (queries, mutations, inputs, filters, connections), and generates code from the result (TypeScript types, Zod validators, database schema, AppSync artifacts). Everything is done by plugins; presets bundle the common ones.
+gqlbase reads GraphQL SDL annotated with directives (`@model`, `@hasMany`, `@readOnly`, …), transforms it into a complete schema (queries, mutations, inputs, filters, connections), and generates code from the result (TypeScript types, Zod validators, database schema, AppSync artifacts, graphql-yoga resolvers). Everything is done by plugins; presets bundle the common ones.
 
 These pages describe what the library does **today**. Planned behaviour is not documented here.
 
@@ -29,6 +29,7 @@ These pages describe what the library does **today**. Planned behaviour is not d
 | [Tenancy](./tenancy.md) | core plugin, `transform.tenancy` | claim fields |
 | [Data sources](./data-sources.md) | core plugin, `transform.dataSources` | which models each generator emits |
 | [AppSync](./appsync.md) | `gqlbase/plugins` → `appsyncPreset` | `appsync/schema.graphql`, `appsync/middy-appsync.types.ts` |
+| [GraphQL Yoga](./yoga.md) | `gqlbase/plugins/yoga` | `yoga/resolvers.ts`, `yoga/scalars.ts` |
 | [Zod](./zod.md) | `gqlbase/plugins/zod` | `zod/schema.validators.ts` |
 | [dsqlbase](./dsqlbase.md) | `gqlbase/plugins/dsql` | `dsqlbase/schema.ts` |
 

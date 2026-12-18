@@ -81,24 +81,24 @@ describe("type-level visibility in stored outputs", () => {
 
   it("imports and re-exports public column types from the schema types", () => {
     expect(tables).toMatch(
-      /import \{[^}]*type AddressOwnFields[^}]*\} from "\.\.\/schema\.types\.js";/
+      /import \{[^}]*type Address\$OwnFields[^}]*\} from "\.\.\/schema\.types\.js";/
     );
     expect(tables).toMatch(
-      /export type \{[^}]*\bAddressOwnFields\b[^}]*\} from "\.\.\/schema\.types\.js";/
+      /export type \{[^}]*\bAddress\$OwnFields\b[^}]*\} from "\.\.\/schema\.types\.js";/
     );
   });
 
   it("types a column with the stored shape, @serverOnly members included", () => {
-    expect(tables).toContain('record("address").$type<AddressOwnFields>()');
+    expect(tables).toContain('record("address").$type<Address$OwnFields>()');
     expect(types).toMatch(
-      /export type AddressOwnFields = \{[^}]*geoHash\?: Maybe<Scalars\["String"\]\["output"\]>;/
+      /export type Address\$OwnFields = \{[^}]*geoHash\?: Maybe<Scalars\["String"\]\["output"\]>;/
     );
   });
 
   it("imports the column type of a @serverOnly type from the schema types", () => {
-    expect(tables).toContain('record("meta").$type<ImportMetaOwnFields>()');
+    expect(tables).toContain('record("meta").$type<ImportMeta$OwnFields>()');
     expect(tables).toMatch(
-      /import \{[^}]*type ImportMetaOwnFields[^}]*\} from "\.\.\/schema\.types\.js";/
+      /import \{[^}]*type ImportMeta\$OwnFields[^}]*\} from "\.\.\/schema\.types\.js";/
     );
     expect(tables).not.toMatch(/export type ImportMeta = /);
   });

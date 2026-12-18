@@ -51,7 +51,7 @@ describe("TenancyPlugin", () => {
 
     it("types claims in the schema types, which server code reads", () => {
       expect(types).toMatch(
-        /export type InvoiceOwnFields = \{[^}]*workspaceId: Scalars\["ID"\]\["output"\];/
+        /export type Invoice\$OwnFields = \{[^}]*workspaceId: Scalars\["ID"\]\["output"\];/
       );
       expect(types).not.toMatch(/export type CreateInvoiceInput = \{[^}]*workspaceId/);
     });

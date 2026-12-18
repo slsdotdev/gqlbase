@@ -291,14 +291,16 @@ describe("ModelTypesGeneratorPlugin declared schema", () => {
 
   it("keeps public fields", () => {
     expect(content).toMatch(
-      /export type PostOwnFields = \{[^}]*title: Scalars\["String"\]\["output"\];/
+      /export type Post\$OwnFields = \{[^}]*title: Scalars\["String"\]\["output"\];/
     );
-    expect(content).toMatch(/export type PostRelations = \{\s+author\?: Maybe<AuthorFull>;\s+\};/);
-    expect(content).toContain("export type PostFull = PostOwnFields & PostRelations;");
+    expect(content).toMatch(
+      /export type Post\$Relations = \{\s+author\?: Maybe<Author\$Full>;\s+\};/
+    );
+    expect(content).toContain("export type Post$Full = Post$OwnFields & Post$Relations;");
   });
 
   it("keeps @serverOnly and @writeOnly fields and relation keys", () => {
-    const post = content.match(/export type PostOwnFields = \{[^}]*\}/)?.[0] ?? "";
+    const post = content.match(/export type Post\$OwnFields = \{[^}]*\}/)?.[0] ?? "";
 
     expect(post).toContain('authorId?: Maybe<Scalars["ID"]["output"]>;');
     expect(post).toContain('importRef?: Maybe<Scalars["String"]["output"]>;');
@@ -307,11 +309,11 @@ describe("ModelTypesGeneratorPlugin declared schema", () => {
   });
 
   it("keeps a @serverOnly type, and the hidden relation that returns it", () => {
-    expect(content).toMatch(/export type ImportJobOwnFields = \{[^}]*state: JobState;/);
+    expect(content).toMatch(/export type ImportJob\$OwnFields = \{[^}]*state: JobState;/);
     expect(content).toContain('export type JobState = "QUEUED" | "DONE";');
-    expect(content).toMatch(/export type CategoryOwnFields = \{[^}]*lastImportId\?/);
+    expect(content).toMatch(/export type Category\$OwnFields = \{[^}]*lastImportId\?/);
     expect(content).toMatch(
-      /export type CategoryRelations = \{\s+lastImport\?: Maybe<ImportJobFull>;\s+\};/
+      /export type Category\$Relations = \{\s+lastImport\?: Maybe<ImportJob\$Full>;\s+\};/
     );
   });
 
@@ -370,25 +372,27 @@ describe("ModelTypesGeneratorPlugin parts", () => {
 
   it("splits an object into its own fields, its relations, and both", () => {
     expect(content).toMatch(
-      /export type PostOwnFields = \{\s+id: Scalars\["ID"\]\["output"\];\s+meta\?: Maybe<Scalars\["Json"\]\["output"\]>;\s+price: MoneyFull;\s+authorId\?: Maybe<Scalars\["ID"\]\["output"\]>;\s+\};/
+      /export type Post\$OwnFields = \{\s+id: Scalars\["ID"\]\["output"\];\s+meta\?: Maybe<Scalars\["Json"\]\["output"\]>;\s+price: Money\$Full;\s+authorId\?: Maybe<Scalars\["ID"\]\["output"\]>;\s+\};/
     );
-    expect(content).toMatch(/export type PostRelations = \{\s+author\?: Maybe<AuthorFull>;\s+\};/);
-    expect(content).toContain("export type PostFull = PostOwnFields & PostRelations;");
+    expect(content).toMatch(
+      /export type Post\$Relations = \{\s+author\?: Maybe<Author\$Full>;\s+\};/
+    );
+    expect(content).toContain("export type Post$Full = Post$OwnFields & Post$Relations;");
   });
 
   it("splits every object and interface the same way, with or without relations", () => {
-    expect(content).toMatch(/export type MoneyRelations = \{\};/);
-    expect(content).toContain("export type MoneyFull = MoneyOwnFields & MoneyRelations;");
-    expect(content).toContain("export type NodeFull = NodeOwnFields & NodeRelations;");
-    expect(content).not.toMatch(/export (type|interface) (Post|Money|Node)\b/);
+    expect(content).toMatch(/export type Money\$Relations = \{\};/);
+    expect(content).toContain("export type Money$Full = Money$OwnFields & Money$Relations;");
+    expect(content).toContain("export type Node$Full = Node$OwnFields & Node$Relations;");
+    expect(content).not.toMatch(/export (type|interface) (Post|Money|Node)(?![$\w])/);
   });
 
   it("types a relation as optional, whatever its nullability", () => {
-    expect(content).toMatch(/export type AuthorRelations = \{\s+posts\?: PostFull\[\];/);
+    expect(content).toMatch(/export type Author\$Relations = \{\s+posts\?: Post\$Full\[\];/);
   });
 
   it("types a union as the full types of its members", () => {
-    expect(content).toContain("export type FeedItem = AuthorFull | PostFull;");
+    expect(content).toContain("export type FeedItem = Author$Full | Post$Full;");
   });
 
   it("maps each scalar to its input and output type", () => {
@@ -399,23 +403,39 @@ describe("ModelTypesGeneratorPlugin parts", () => {
     );
   });
 
-  it("throws when the schema declares a generated name", () => {
+  it("names the parts with $, so a schema type named like a part does not clash", () => {
+    const output = createTransformer().transform(/* GraphQL */ `
+      type Post @model {
+        id: ID!
+      }
+
+      type PostFull {
+        id: ID!
+      }
+
+      type Query {
+        full: PostFull
+      }
+    `);
+    const types = output.files.find((file) => file.path === "schema.types.ts")?.content ?? "";
+
+    expect(types).toContain("export type Post$Full = Post$OwnFields & Post$Relations;");
+    expect(types).toContain("export type PostFull$Full = PostFull$OwnFields & PostFull$Relations;");
+  });
+
+  it("throws when the schema declares Maybe or Scalars", () => {
     expect(() =>
       createTransformer().transform(/* GraphQL */ `
-        type Post @model {
-          id: ID!
-        }
-
-        type PostFull {
+        type Scalars {
           id: ID!
         }
 
         type Query {
-          full: PostFull
+          scalars: Scalars
         }
       `)
     ).toThrow(
-      /The schema declares PostFull, but the schema types generate PostFull as a part of Post/
+      /The schema declares Scalars, but the schema types generate Scalars as the scalar map/
     );
   });
 });
@@ -445,13 +465,13 @@ describe("ModelTypesGeneratorPlugin relation keys", () => {
 
   it("types the key a list @hasMany adds to its target", () => {
     expect(content).toMatch(
-      /export type BookOwnFields = \{[^}]*shelfId\?: Maybe<Scalars\["ID"\]\["output"\]>;/
+      /export type Book\$OwnFields = \{[^}]*shelfId\?: Maybe<Scalars\["ID"\]\["output"\]>;/
     );
   });
 
   it("types the key a bare @hasMany adds to its target", () => {
     expect(content).toMatch(
-      /export type NoteOwnFields = \{[^}]*shelfId\?: Maybe<Scalars\["ID"\]\["output"\]>;/
+      /export type Note\$OwnFields = \{[^}]*shelfId\?: Maybe<Scalars\["ID"\]\["output"\]>;/
     );
   });
 });

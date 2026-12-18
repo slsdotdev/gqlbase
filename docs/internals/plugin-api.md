@@ -76,7 +76,7 @@ Internal-only definitions carry `@gqlbase_internal`. Scalars carry `@gqlbase_typ
 
 ## Producing files
 
-Generators accumulate state during `generate` (and sometimes `before`/`after`). In `output()` they push to `context.files` and may return extra keys. `SchemaGeneratorPlugin` (`packages/core/src/plugins/SchemaGeneratorPlugin/SchemaGeneratorPlugin.ts`) is the smallest example: it pushes `schema.graphql` and returns `{ schema }`. TypeScript generators print through the `typescript` factory API; the shared base is `packages/core/src/plugins/TypesGeneratorBase/TypesGeneratorBase.ts`.
+Generators accumulate state during `generate` (and sometimes `before`/`after`). In `output()` they push to `context.files` and may return extra keys. `SchemaGeneratorPlugin` (`packages/core/src/plugins/SchemaGeneratorPlugin/SchemaGeneratorPlugin.ts`) is the smallest example: it pushes `schema.graphql` and returns `{ schema }`. TypeScript generators print through the `typescript` factory API; the shared base is `packages/core/src/plugins/TypesGeneratorBase/TypesGeneratorBase.ts`. Resolver typings for a runtime extend `packages/core/src/plugins/ResolverTypesGeneratorBase/ResolverTypesGeneratorBase.ts`: it builds the API types under the schema's names, `<Type>Source`, the `Definition` entries (`{ source; args; result }`) and the `@computed` directive (declared once, whichever resolver plugin runs first), so a subclass only wraps `definitions` for its runtime and prints the file (`MiddyAppSyncGraphQLPlugin` is the example).
 
 ## Writing a plugin: checklist
 

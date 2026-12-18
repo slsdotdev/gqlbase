@@ -48,10 +48,10 @@ describe("type-level @serverOnly and @clientOnly", () => {
 
     it("stays in the schema types, with the fields that return it", () => {
       expect(types).toMatch(
-        /export type ImportJobOwnFields = \{[^}]*source: Scalars\["String"\]\["output"\];/
+        /export type ImportJob\$OwnFields = \{[^}]*source: Scalars\["String"\]\["output"\];/
       );
       expect(types).toMatch(
-        /export type CategoryRelations = \{[^}]*lastImport\?: Maybe<ImportJobFull>;/
+        /export type Category\$Relations = \{[^}]*lastImport\?: Maybe<ImportJob\$Full>;/
       );
     });
   });
@@ -120,9 +120,11 @@ describe("interface without public fields", () => {
 
   it("stays in the schema types, and its implementors keep its fields", () => {
     expect(types).toMatch(
-      /export type DdbRecordOwnFields = \{[^}]*pk: Scalars\["String"\]\["output"\];[^}]*sk: Scalars\["String"\]\["output"\];/
+      /export type DdbRecord\$OwnFields = \{[^}]*pk: Scalars\["String"\]\["output"\];[^}]*sk: Scalars\["String"\]\["output"\];/
     );
-    expect(types).toMatch(/export type PostOwnFields = \{[^}]*pk: Scalars\["String"\]\["output"\];/);
+    expect(types).toMatch(
+      /export type Post\$OwnFields = \{[^}]*pk: Scalars\["String"\]\["output"\];/
+    );
   });
 
   it("throws when a public field returns it", () => {

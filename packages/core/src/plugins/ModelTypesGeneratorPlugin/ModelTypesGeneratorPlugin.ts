@@ -24,15 +24,15 @@ import {
 import { isRelationField } from "../RelationsPlugin/RelationsPlugin.utils.js";
 import { isInternal } from "../InternalUtilsPlugin/index.js";
 import { isSemanticNullable } from "../RfcFeaturesPlugin/RfcFeaturesPlugin.utils.js";
-import { TypesGeneratorBase } from "../TypesGeneratorBase/TypesGeneratorBase.js";
+import { getTypePartName, TypesGeneratorBase } from "../TypesGeneratorBase/TypesGeneratorBase.js";
 
 /**
  * Writes `schema.types.ts`: support types for every generator and for server code to build on. They describe the declared schema, not
  * only the client one: `@serverOnly` and `@writeOnly` fields, relation keys, `@serverOnly` types and declared definitions nothing public
  * reaches are all in it (see `isSchemaTypeField` and `collectSchemaTypeDefinitions`). Only gqlbase's internal definitions are left out.
  *
- * - Each object and interface has three parts: `<Type>OwnFields` (its fields, without relations), `<Type>Relations` (its relations, all
- *   optional, since each has its own resolver) and `<Type>Full` (both). Fields reference the `Full` part of other types.
+ * - Each object and interface has three parts: `<Type>$OwnFields` (its fields, without relations), `<Type>$Relations` (its relations, all
+ *   optional, since each has its own resolver) and `<Type>$Full` (both). Fields reference the `$Full` part of other types.
  * - `Scalars` maps each scalar to its `input` and `output` type, and fields reference it: `Scalars["UUID"]["output"]`.
  * - Unions, inputs and enums keep their name.
  */
@@ -63,7 +63,7 @@ export class ModelTypesGeneratorPlugin extends TypesGeneratorBase {
   }
 
   protected _getObjectTypeName(name: string) {
-    return `${name}Full`;
+    return getTypePartName(name, "Full");
   }
 
   private _createTypeAlias(name: string, type: ts.TypeNode) {
@@ -100,7 +100,7 @@ export class ModelTypesGeneratorPlugin extends TypesGeneratorBase {
 
   private _createObjectParts(definition: ObjectNode | InterfaceNode) {
     const own = this._getOwnFieldsTypeName(definition.name);
-    const relations = `${definition.name}Relations`;
+    const relations = getTypePartName(definition.name, "Relations");
 
     return [
       this._createTypeAlias(
@@ -160,23 +160,14 @@ export class ModelTypesGeneratorPlugin extends TypesGeneratorBase {
   }
 
   /**
-   * The generated names live next to the schema's own: a schema type with one of them would declare it twice.
+   * The generated names live next to the schema's own. The parts of a type hold `$`, which no GraphQL name can; `Maybe` and `Scalars`
+   * do not.
    */
-  private _checkNames(definitions: Set<string>) {
+  private _checkNames() {
     const generated = new Map<string, string>([
       ["Maybe", "the nullable helper"],
       ["Scalars", "the scalar map"],
     ]);
-
-    for (const name of definitions) {
-      const node = this.context.document.getNode(name);
-
-      if (node && (isObjectNode(node) || isInterfaceNode(node)) && !isOperationNode(node)) {
-        for (const part of ["OwnFields", "Relations", "Full"]) {
-          generated.set(`${name}${part}`, `a part of ${name}`);
-        }
-      }
-    }
 
     for (const [name, purpose] of generated) {
       if (this.context.document.getNode(name)) {
@@ -219,7 +210,7 @@ export class ModelTypesGeneratorPlugin extends TypesGeneratorBase {
     // Collected on the first call: execute has finished, and nothing changes the document during generate.
     if (!this.definitions) {
       this.definitions = collectSchemaTypeDefinitions(this.context);
-      this._checkNames(this.definitions);
+      this._checkNames();
       this.nodes.push(this._createScalars(this.definitions));
     }
 

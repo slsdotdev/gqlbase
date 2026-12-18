@@ -66,16 +66,16 @@ export type WithRequiredTypename<T, N extends string> = T & { __typename: N };
 export type WithOptional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 export type Override<T, U> = Omit<T, keyof U> & U;
 
-export type Money = WithTypename<MoneyOwnFields, "Money">;
+export type Money = WithTypename<Money$OwnFields, "Money">;
 export type Product = WithTypename<
-  WithOptional<Omit<ProductOwnFields, "vendorId">, "reviewCount"> & { vendor?: Vendor; variants?: ProductVariantConnection },
+  WithOptional<Omit<Product$OwnFields, "vendorId">, "reviewCount"> & { vendor?: Vendor; variants?: ProductVariantConnection },
   "Product"
 >;
-export type ProductEdge = WithTypename<Override<ProductEdgeOwnFields, { node: Product }>, "ProductEdge">;
+export type ProductEdge = WithTypename<Override<ProductEdge$OwnFields, { node: Product }>, "ProductEdge">;
 export type SearchResult = WithRequiredTypename<ProductSearchHit, "ProductSearchHit"> | WithRequiredTypename<MarketLocationSearchHit, "MarketLocationSearchHit">;
 ```
 
-- **An object** is its `<Type>OwnFields`, with:
+- **An object** is its `<Type>$OwnFields`, with:
   - its hidden fields (`@serverOnly` and `@writeOnly` fields and relation keys) omitted, since the schema types keep them and the API never returns them;
   - its relations, always optional and typed with the AppSync versions, so a resolver can return preloaded relations;
   - its [`@computed`](#computed-fields) fields optional, since they have their own resolver;
@@ -83,8 +83,8 @@ export type SearchResult = WithRequiredTypename<ProductSearchHit, "ProductSearch
 - **An own field whose type differs here** is overridden with `Override`: one that holds a union, an interface, or a type with `@computed` or hidden fields, at any depth (`ProductEdge.node` above). Every other own field is the schema types' own.
 - **A union, or an interface,** requires `__typename` on each member (each public type implementing the interface), so AppSync can resolve it.
 - **Only public definitions get a version.** A `@serverOnly` type, or one nothing public reaches, has none; server code uses its schema types.
-- **Re-exports.** Enums, inputs and `Scalars` are re-exported from the schema types as they are. The `<Type>OwnFields` parts are only imported, to build the AppSync versions.
-- A schema type named like a utility (`Override`) or a source type (`ProductSource`) throws.
+- **Re-exports.** Enums, inputs and `Scalars` are re-exported from the schema types as they are. The `<Type>$OwnFields` parts are only imported, to build the AppSync versions.
+- Source types hold `$`, which no GraphQL name can, so a schema type such as `enum ProductSource` never clashes with `Product$Source`. A schema type named like a utility (`Override`) throws.
 
 ### `Definition`
 
@@ -95,7 +95,7 @@ declare module "@middy-appsync/graphql" {
       getPost: { source: null; args: { id: Scalars["ID"]["input"] }; result: Maybe<Post> };
     };
     Post: {
-      author: { source: PostSource; args: Record<string, never>; result: Maybe<User> };
+      author: { source: Post$Source; args: Record<string, never>; result: Maybe<User> };
     };
   }
   interface Authorization {
@@ -104,10 +104,10 @@ declare module "@middy-appsync/graphql" {
 }
 ```
 
-- **`source`** is `null` for root types. Otherwise it is what the parent field's resolver returned: the parent's AppSync version, or `<Type>Source` when the parent has hidden stored fields (`@serverOnly` and `@writeOnly` fields and relation keys). `<Type>Source` is the AppSync version plus those fields, picked from the schema types, since a parent resolver usually returns the stored row:
+- **`source`** is `null` for root types. Otherwise it is what the parent field's resolver returned: the parent's AppSync version, or `<Type>$Source` when the parent has hidden stored fields (`@serverOnly` and `@writeOnly` fields and relation keys). `<Type>$Source` is the AppSync version plus those fields, picked from the schema types, since a parent resolver usually returns the stored row:
 
   ```ts
-  export type PostSource = Post & Partial<Pick<PostOwnFields, "deletedAt" | "authorId">>;
+  export type Post$Source = Post & Partial<Pick<Post$OwnFields, "deletedAt" | "authorId">>;
   ```
 
   The hidden fields are **optional**, even when they are non-null, such as a required relation key or a tenancy claim. A parent's result type is the AppSync version, which leaves them out, so a resolver may return a `Post` without them. Check for the value before you use it (`if (!source.authorId) return null;`). Hidden relation fields are not part of the row (their key is), so they are left out.
@@ -124,7 +124,7 @@ The file only provides types. Resolver implementations and data access are up to
 
 ### Computed fields
 
-`MiddyAppSyncGraphQLPlugin` declares `@computed`:
+`MiddyAppSyncGraphQLPlugin` declares `@computed`, as does the [GraphQL Yoga](./yoga.md) plugin; with both registered it is declared once and means the same to both:
 
 ```graphql
 directive @computed on FIELD_DEFINITION
@@ -172,6 +172,7 @@ APPSYNC_JS has no recursion, and its `for…of` does not visit elements appended
 ## Related
 
 - [Scalars](./scalars.md)
+- [GraphQL Yoga](./yoga.md): the same API types for graphql-yoga
 - [Relations](./relations.md)
 - [Field visibility](./field-visibility.md)
 - [Known gaps](../internals/known-gaps.md)

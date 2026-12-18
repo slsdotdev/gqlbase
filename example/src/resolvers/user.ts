@@ -2,7 +2,7 @@ import { query, object, defineResolvers, Unauthorized } from "@middy-appsync/gra
 import { isCognito } from "@middy-appsync/graphql/utils";
 import { dsql } from "../lib/dsql";
 import { userDb } from "../lib/claims";
-import type { GeoPointOwnFields } from "../../generated/schema.types";
+import type { GeoPoint$OwnFields } from "../../generated/schema.types";
 
 export const queryMe = query({
   me: async ({ identity }) => {
@@ -29,7 +29,7 @@ const userAddresses = object("User", {
     // location is complete.
     const edges = userAddresses.map((address) => ({
       cursor: address.id,
-      node: { ...address, location: address.location as GeoPointOwnFields | null },
+      node: { ...address, location: address.location as GeoPoint$OwnFields | null },
     }));
 
     return {
