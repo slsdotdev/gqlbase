@@ -1,7 +1,7 @@
 # 0009 — Embedded objects: opt-in column groups, documents on jsonb
 
 - **Date:** 2026-10-04
-- **Status:** accepted
+- **Status:** superseded by [0014](./0014-dsqlbase-0-3-policies-and-unions.md)
 - **Proposal:** `embedded-objects.md`
 
 ## Context
@@ -34,6 +34,6 @@ Rejected:
 
 ## Docs
 
-- [Embedded objects](../guide/embedded-objects.md)
-- [dsqlbase](../guide/dsqlbase.md#embedded-objects)
+- Embedded objects (guide page removed with `@embedded`)
+- [dsqlbase](../guide/dsqlbase.md)
 - [Models](../guide/models.md#filter-inputs)

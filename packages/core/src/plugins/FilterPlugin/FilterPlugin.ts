@@ -5,7 +5,6 @@ import { type ITransformerContext } from "../../context/index.js";
 import {
   ArgumentNode,
   DefinitionNode,
-  DirectiveDefinitionNode,
   DirectiveNode,
   EnumNode,
   FieldNode,
@@ -35,11 +34,9 @@ import { isManyRelationship } from "../RelationsPlugin/RelationsPlugin.utils.js"
 import { BaseScalar } from "../ScalarsPlugin/ScalarsPlugin.utils.js";
 import {
   DATE_SCALARS,
-  FilterDirective,
   FilterKind,
   FilterOperator,
   FilterOperators,
-  isSortable,
   shouldSkipFieldFromFilterInput,
   SORT_DIRECTION,
 } from "./FilterPlugin.utils.js";
@@ -50,10 +47,9 @@ import {
  *
  * - `<Type>FilterInput`: one entry per filterable field of the target, plus `and`, `or` and `not`.
  * - Shared per-scalar inputs (`StringFilterInput`, `IntFilterInput`, …), `<Enum>FilterInput` per enum, `<Type>ListFilterInput` per list.
- * - `<Type>FieldFilterInput` for object-like fields: `exists`, and `where: <Type>FilterInput` on the members.
+ * - `<Type>FieldFilterInput` for object-like fields: `exists` only, since a stored object is one document and no backend filters by its members.
  *
- * It also adds `orderBy: <Type>OrderByInput`, a `{ <field>: SortDirection }` map whose key order sets the sort priority. A field of an
- * `@sortable` object (set by dsqlbase's `@embedded`) orders by its members, through a nested `<Type>OrderByInput`.
+ * It also adds `orderBy: <Type>OrderByInput`, a `{ <field>: SortDirection }` map whose key order sets the sort priority.
  *
  * @example
  * ```graphql
@@ -78,8 +74,8 @@ export class FilterPlugin extends TransformerPluginBase {
   }
 
   /**
-   * `<Type>OrderByInput`: one `SortDirection` entry per sortable field, a non-list scalar or enum the filter accepts, and a nested
-   * `<Type>OrderByInput` per field of a `@sortable` object. `null` when there is none. Clients list keys in priority order.
+   * `<Type>OrderByInput`: one `SortDirection` entry per sortable field, a non-list scalar or enum the filter accepts. `null` when
+   * there is none. Clients list keys in priority order.
    */
   private _createOrderByInput(target: ObjectNode | InterfaceNode): InputObjectNode | null {
     const inputName = pascalCase(target.name, "order", "by", "input");
@@ -117,16 +113,6 @@ export class FilterPlugin extends TransformerPluginBase {
             undefined,
             NamedTypeNode.create(SORT_DIRECTION)
           )
-        );
-        continue;
-      }
-
-      // A backend that stores the object's members as columns marks it sortable: it orders by them, through its own input.
-      const nested = typeDef && isSortable(typeDef) ? this._createOrderByInput(typeDef) : null;
-
-      if (nested) {
-        input.addField(
-          InputValueNode.create(field.name, undefined, undefined, NamedTypeNode.create(nested.name))
         );
       }
     }
@@ -253,8 +239,8 @@ export class FilterPlugin extends TransformerPluginBase {
   }
 
   /**
-   * `<Type>FieldFilterInput` for an object-like field: `exists` on the value itself, and `where` on its members. A union has no common
-   * members, so it gets `exists` only.
+   * `<Type>FieldFilterInput` for an object-like field: `exists` on the value itself. A stored object, interface or union is
+   * one document, which no backend filters by its members.
    */
   private _createFieldFilterInput(typeDef: ObjectNode | InterfaceNode | UnionNode) {
     const inputName = pascalCase(typeDef.name, "field", "filter", "input");
@@ -273,13 +259,6 @@ export class FilterPlugin extends TransformerPluginBase {
       ),
     ]);
     this.context.document.addNode(input);
-
-    if (!isUnionNode(typeDef)) {
-      const where = this._createFilterInput(typeDef);
-      input.addField(
-        InputValueNode.create("where", undefined, undefined, NamedTypeNode.create(where.name))
-      );
-    }
 
     return input;
   }
@@ -329,12 +308,6 @@ export class FilterPlugin extends TransformerPluginBase {
     );
 
     return filterInput;
-  }
-
-  public init() {
-    this.context.base.addNode(
-      DirectiveDefinitionNode.create(FilterDirective.SORTABLE, undefined, ["OBJECT"])
-    );
   }
 
   public before() {
@@ -404,14 +377,6 @@ export class FilterPlugin extends TransformerPluginBase {
         );
       }
     }
-  }
-
-  public cleanup(definition: ObjectNode | InterfaceNode) {
-    definition.removeDirective(FilterDirective.SORTABLE);
-  }
-
-  public after() {
-    this.context.document.removeNode(FilterDirective.SORTABLE);
   }
 }
 

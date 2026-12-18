@@ -40,8 +40,7 @@ export const toConnection = <TNode>(rows: TNode[], first: number, offset: number
 /**
  * The generated `orderBy`, without explicit `null`s, then `id`, so that rows equal on every
  * requested key keep one order across pages. Priority follows the order the input type declares
- * its fields: GraphQL does not keep the client's key order. An `@embedded` field nests its
- * members' directions, which is dsqlbase's `orderBy` for a column group as it is.
+ * its fields: GraphQL does not keep the client's key order.
  */
 export const orderOf = <TOrder extends object>(orderBy: TOrder | null | undefined) => {
   const order: WithoutNulls<TOrder> & { id?: "asc" | "desc" } = withoutNulls(

@@ -74,36 +74,49 @@ For generators, `getScope(model, context.options)` from `@gqlbase/core/plugins` 
 
 ## Database
 
-The dsqlbase generator declares each scope with claims as a dsqlbase `tenantScope`, and emits its models through it:
+The dsqlbase generator stores each claim as a column of its table, and enforces the scope with dsqlbase row policies (`table.policy()`; see dsqlbase's policies guide):
 
 ```ts
-export const vendorScope = tenantScope({
-  vendorId: guid("vendor_id", "vendors").notNull(),
-});
+import { sql } from "dsqlbase";
 
-export const products = vendorScope.table("products", {
+export const products = table("products", {
   id: guid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  vendorId: guid("vendor_id").notNull().readOnly().$onCreate(() => sql.claim("vendorId")),
 }).meta({ __typename: "Product" as const });
+
+products.policy("vendor_isolation", {
+  as: "restrictive",
+  using: (t) => sql`${t.vendorId} = ${sql.claim("vendorId")}`,
+});
+
+products.policy("vendor_access", {
+  using: sql`true`,
+});
 ```
 
-- **One scope, one export.** The scope `vendor` is exported as `vendorScope`. A scope without claims emits nothing, and its models are plain `table(...)`s, like models in no scope. An `@embedded` type exported under the same name throws.
-- **The claims leave the table's own columns.** The scope declares them, and dsqlbase merges them into every table it builds, so `products.columns.vendorId` and `c.vendorId` in an index still work.
-- **A claim is one column in every table of its scope.** When any of them uses the claim as a key to a [node](./dsqlbase.md#global-ids), the scope's column is that node's `guid()`, in all of them, so its values read back as global ids everywhere. A claim keying two different nodes throws. Otherwise the column follows the claim's type.
+- **Claim columns.** Each claim is a column of every table in its scope, generated like any other field: a key to a [node](./dsqlbase.md#global-ids) is a `guid()`, anything else follows the claim's type. It is `.readOnly()`, so the client never writes it, and `.$onCreate(() => sql.claim("<claim>"))`, so every insert fills it from the request's claims. A claim field with its own `@default(onCreate:)` throws.
+- **`<scope>_isolation`** is a restrictive policy: every claim column equals the request's claim, ANDed. It applies to every command, every join level, union branch, count, page and node lookup.
+- **`<scope>_access`** is a permissive policy that lets every row through. dsqlbase denies a command no permissive policy covers, so without it the table would refuse everything. With it, access is exactly the isolation policy.
+- **A scope without claims, or no scope,** gets no policy: the table is unrestricted.
 - **No index is added.** Declare one that leads with the claim, with [`@index`](./dsqlbase.md#indexes-and-unique-constraints).
+- **More policies** are added by hand on the exported tables, in a module imported before the client is created. A restrictive one narrows access further (`products.policy("published_only", { as: "restrictive", for: "select", using: … })`). A permissive one changes nothing, since `<scope>_access` already lets every row through.
 
 ### What it means for the client
 
-dsqlbase enforces the scope on the client, not in the database (see dsqlbase's tenancy guide):
+dsqlbase enforces the policies on the client, not in the database:
 
-- An enforcing client, the default, has no tenant table at its root. A request handler derives a client per caller, `dsql.$identityClaims({ vendorId })`, which fills the claims on every insert and filters by them on every read, nested joins and `$findByGlobalId` included. A claim value spread into `data` is dropped.
-- A process meant to read across tenants, such as public search or a worker, uses a client created with `tenancy: { enforce: false }`. Inserting still needs claims.
+- **A request handler** derives a client per caller with `dsql.$withClaims({ vendorId })`. Reads see only the caller's rows, inserts fill the claim columns, and an update or delete of another tenant's row changes nothing and returns `null`.
+- **A claim the caller lacks** renders as `NULL`, which matches no row, so the table looks empty. An insert writes `NULL` into a `NOT NULL` claim column, which the database refuses.
+- **A process meant to read across tenants**, such as public search or a worker, uses a client created with `policies: { bypass: true }`. Inserting through it still needs claims (`.$withClaims(...)`), since nothing else fills the claim columns.
+- **Raw `$query` and `$execute`** are never policed.
 
 The example wires both in `example/src/lib/dsql.ts` and `example/src/lib/claims.ts`.
 
 ## Related
 
 - [Decision 0005](../decisions/0005-tenancy-scopes.md)
+- [Decision 0014](../decisions/0014-dsqlbase-0-3-policies-and-unions.md)
 - [Field visibility](./field-visibility.md)
 - [Configuration](./configuration.md#transformer-options)
 - [dsqlbase](./dsqlbase.md)

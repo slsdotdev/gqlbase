@@ -21,11 +21,9 @@ import {
 } from "@gqlbase/core/definition";
 import {
   createPluginFactory,
-  FilterDirective,
   InternalDirective,
   isClientOnly,
   isInternal,
-  isModel,
   isPrimaryKeyField,
   isRelationField,
 } from "@gqlbase/core/plugins";
@@ -38,7 +36,6 @@ import {
   DsqlBaseDirective,
   getIndexes,
   isDsqlBaseTable,
-  isEmbedded,
   getUniqueConstraints,
   getColumnDefault,
 } from "./DsqlBaseUtilsPlugin.utils.js";
@@ -53,7 +50,6 @@ import {
  *
  * directive `@index(name: String!, columns: [DsqlIndexColumn!]!, unique: Boolean = false, include: [String!], distinctNulls: Boolean)` repeatable on OBJECT
  * directive `@unique(fields: [String!])` repeatable on OBJECT | FIELD_DEFINITION
- * directive `@embedded` on OBJECT
  * directive `@default(value: String, onCreate: String, onUpdate: String)` on FIELD_DEFINITION
  * directive `@defaultNow` on FIELD_DEFINITION
  * directive `@defaultRandom` on FIELD_DEFINITION
@@ -61,8 +57,6 @@ import {
  *
  * - `@index` → `table.index(name, { unique }).columns(...).include(...).distinctNulls(...)`
  * - `@unique` on a field → `column.unique()`; on a type, with `fields` → `table.unique((c) => [...])`
- * - `@embedded` → an `embedded({...})` shape, stored as columns of each table that uses it. The type is marked
- *   `@sortable`, so `orderBy` reaches its members.
  * - `@default` → `.default(<value>)`, `.$onCreate(<onCreate>)`, `.$onUpdate(<onUpdate>)`: TypeScript, emitted as written.
  *   `@defaultNow` → `.defaultNow()` and `@defaultRandom` → `.defaultRandom()`. A field the server fills on create is
  *   marked `@gqlbase_hasDefault`, so it is optional in the model's create input.
@@ -158,7 +152,6 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
           true
         )
       )
-      .addNode(DirectiveDefinitionNode.create(DsqlBaseDirective.EMBEDDED, undefined, ["OBJECT"]))
       .addNode(
         DirectiveDefinitionNode.create(
           DsqlBaseDirective.DEFAULT,
@@ -191,8 +184,8 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
   }
 
   /**
-   * A field's defaults are column modifiers, so the field is a column of a dsqlbase table or a member of an `@embedded`
-   * type, with at most one database default. A field the server fills on create (a database default or `onCreate`) is
+   * A field's defaults are column modifiers, so the field is a column of a dsqlbase table, with at most one database
+   * default. A field the server fills on create (a database default or `onCreate`) is
    * marked `@gqlbase_hasDefault`.
    */
   private _checkDefaults(node: ObjectNode, field: FieldNode) {
@@ -205,14 +198,10 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
       return;
     }
 
-    // Not `isEmbedded`: its type guard would narrow the node to `never` below.
-    if (
-      !isDsqlBaseTable(node, this.context.options) &&
-      !node.hasDirective(DsqlBaseDirective.EMBEDDED)
-    ) {
+    if (!isDsqlBaseTable(node, this.context.options)) {
       throw new TransformerPluginExecutionError(
         this.name,
-        `Column defaults apply to the fields of dsqlbase tables and @embedded types. ${node.name} is neither, so ${where} has no column.`
+        `Column defaults apply to the fields of dsqlbase tables. ${node.name} is not one, so ${where} has no column.`
       );
     }
 
@@ -255,19 +244,6 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
       );
     }
 
-    const typeDef = this.context.document.getNode(field.type.getTypeName());
-
-    if (
-      typeDef &&
-      isEmbedded(typeDef) &&
-      (now || random || columnDefault?.onCreate || columnDefault?.onUpdate)
-    ) {
-      throw new TransformerPluginExecutionError(
-        this.name,
-        `${where} is an @embedded group, which takes only @default(value:), an object of its members' values. Put the other defaults on the members.`
-      );
-    }
-
     if (
       (databaseDefaults.length > 0 || columnDefault?.onCreate) &&
       !field.hasDirective(InternalDirective.HAS_DEFAULT)
@@ -277,78 +253,17 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
   }
 
   /**
-   * An `@embedded` type is a value: it is not a model, has no `id` and no relations, and does not contain itself, since its
-   * members become columns of the table that uses it.
-   */
-  private _checkEmbedded(definition: ObjectNode, path: string[]) {
-    if (path.length === 1 && isModel(definition)) {
-      throw new TransformerPluginExecutionError(
-        this.name,
-        `Type ${definition.name} cannot be both @model and @embedded.`
-      );
-    }
-
-    for (const field of definition.fields ?? []) {
-      if (path.length === 1 && (isPrimaryKeyField(field) || isRelationField(field))) {
-        throw new TransformerPluginExecutionError(
-          this.name,
-          `Field ${definition.name}.${field.name} cannot be on an @embedded type, which has no id and no relations.`
-        );
-      }
-
-      const member = this.context.document.getNode(field.type.getTypeName());
-
-      if (isListTypeNode(field.type) || !member || !isEmbedded(member)) continue;
-
-      if (path.includes(member.name)) {
-        throw new TransformerPluginExecutionError(
-          this.name,
-          `@embedded type ${member.name} contains itself (${[...path, member.name].join(" > ")}).`
-        );
-      }
-
-      this._checkEmbedded(member, [...path, member.name]);
-    }
-  }
-
-  /**
    * A field a table directive can name: a column of the table, so not a relation, not `@clientOnly`, and not a `jsonb`
-   * column (lists and other objects), which DSQL cannot index. A dotted path (`price.amount`) names a member of an
-   * `@embedded` field, which is a column too.
+   * column (lists and other objects), which DSQL cannot index.
    */
   private _checkColumn(model: ObjectNode, name: string, directive: string) {
     const where = `@${directive} on ${model.name}`;
-    const path = name.split(".");
-    let owner = model;
-
-    for (const segment of path.slice(0, -1)) {
-      const field = owner.getField(segment);
-      const typeDef = field && this.context.document.getNode(field.type.getTypeName());
-
-      if (
-        !field ||
-        isInternal(field) ||
-        isClientOnly(field) ||
-        isListTypeNode(field.type) ||
-        !typeDef ||
-        !isEmbedded(typeDef)
-      ) {
-        throw new TransformerPluginExecutionError(
-          this.name,
-          `${where} names "${name}", but ${owner.name}.${segment} is not an @embedded field.`
-        );
-      }
-
-      owner = typeDef;
-    }
-
-    const leaf = path[path.length - 1] ?? name;
-    const field = owner.getField(leaf);
+    const field = model.getField(name);
 
     if (!field || isInternal(field)) {
       throw new TransformerPluginExecutionError(
         this.name,
-        `${where} names "${name}", which is not a field of ${owner.name}.`
+        `${where} names "${name}", which is not a field of ${model.name}.`
       );
     }
 
@@ -363,13 +278,6 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
     const typeDef = this.context.document.getNode(typeName);
     const isValue =
       isBuildInScalar(typeName) || (typeDef && (isScalarNode(typeDef) || isEnumNode(typeDef)));
-
-    if (typeDef && isEmbedded(typeDef) && !isListTypeNode(field.type)) {
-      throw new TransformerPluginExecutionError(
-        this.name,
-        `${where} names ${name}, a group of columns. Name its members instead (${name}.<member>).`
-      );
-    }
 
     if (isListTypeNode(field.type) || !isValue) {
       throw new TransformerPluginExecutionError(
@@ -448,16 +356,6 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
 
   public before() {
     this._indexNames.clear();
-
-    for (const definition of this.context.document.definitions.values()) {
-      if (!isEmbedded(definition)) continue;
-
-      this._checkEmbedded(definition, [definition.name]);
-
-      if (!definition.hasDirective(FilterDirective.SORTABLE)) {
-        definition.addDirective(DirectiveNode.create(FilterDirective.SORTABLE));
-      }
-    }
   }
 
   public match(definition: DefinitionNode): boolean {
@@ -468,9 +366,7 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
 
     return (
       isObjectNode(definition) &&
-      (this._hasTableDirectives(definition) ||
-        isEmbedded(definition) ||
-        this._hasDefaults(definition))
+      (this._hasTableDirectives(definition) || this._hasDefaults(definition))
     );
   }
 
@@ -496,14 +392,6 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
       return;
     }
 
-    // Not `isEmbedded`: its type guard would narrow the definition to `never` below.
-    if (definition.hasDirective(DsqlBaseDirective.EMBEDDED)) {
-      throw new TransformerPluginExecutionError(
-        this.name,
-        `@index and @unique apply to tables, not to the @embedded type ${definition.name}: its members are columns of each model that uses it. Index them there, by path ("<field>.<member>").`
-      );
-    }
-
     if (!isDsqlBaseTable(definition, this.context.options)) {
       throw new TransformerPluginExecutionError(
         this.name,
@@ -516,10 +404,7 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
 
   public cleanup(definition: ObjectNode | InterfaceNode) {
     if (isObjectNode(definition)) {
-      definition
-        .removeDirective(DsqlBaseDirective.INDEX)
-        .removeDirective(DsqlBaseDirective.UNIQUE)
-        .removeDirective(DsqlBaseDirective.EMBEDDED);
+      definition.removeDirective(DsqlBaseDirective.INDEX).removeDirective(DsqlBaseDirective.UNIQUE);
     }
 
     for (const field of definition.fields ?? []) {
@@ -535,7 +420,6 @@ export class DsqlBaseUtilsPlugin extends TransformerPluginBase {
     this.context.document
       .removeNode(DsqlBaseDirective.INDEX)
       .removeNode(DsqlBaseDirective.UNIQUE)
-      .removeNode(DsqlBaseDirective.EMBEDDED)
       .removeNode(DsqlBaseDirective.DEFAULT)
       .removeNode(DsqlBaseDirective.DEFAULT_NOW)
       .removeNode(DsqlBaseDirective.DEFAULT_RANDOM)

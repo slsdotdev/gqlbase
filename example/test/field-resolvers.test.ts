@@ -104,7 +104,7 @@ describe("field resolvers", () => {
       const productId = randomUUID();
 
       // A tenant table: rows are written through a client scoped to their claims.
-      await dsql.$identityClaims({ vendorId: randomUUID() }).products.create({
+      await dsql.$withClaims({ vendorId: randomUUID() }).products.create({
         data: {
           id: productId,
           name: "Heirloom tomatoes",
@@ -127,10 +127,10 @@ describe("field resolvers", () => {
 
       // Two shoppers' reviews.
       await dsql
-        .$identityClaims({ userId: randomUUID() })
+        .$withClaims({ userId: randomUUID() })
         .reviews.create({ data: review(productId, 4) });
       await dsql
-        .$identityClaims({ userId: randomUUID() })
+        .$withClaims({ userId: randomUUID() })
         .reviews.create({ data: review(productId, 5) });
       await dsql.productVariants.create({ data: variant(productId, "tomato-1kg", "6.50") });
       await dsql.productVariants.create({ data: variant(productId, "tomato-500g", "3.75") });
@@ -185,7 +185,7 @@ describe("field resolvers", () => {
       pending = randomUUID();
       completed = randomUUID();
 
-      const vendor = dsql.$identityClaims({ vendorId });
+      const vendor = dsql.$withClaims({ vendorId });
 
       await vendor.vendorOrders.create({
         data: {

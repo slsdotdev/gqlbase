@@ -14,19 +14,19 @@
     "test": "npm run typecheck && vitest run"
   },
   "dependencies": {
-    "@dsqlbase/core": "^0.2.0",
-    "@dsqlbase/migration": "^0.2.0",
-    "@electric-sql/pglite": "^0.4.6",
+    "@dsqlbase/core": "^0.3.0",
+    "@dsqlbase/migration": "^0.3.0",
+    "@electric-sql/pglite": "^0.6.3",
     "@middy-appsync/graphql": "^0.1.5",
-    "dsqlbase": "^0.2.0",
-    "zod": "^4.6.5"
+    "dsqlbase": "^0.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@gqlbase/cli": "^0.4.0",
     "@gqlbase/plugins": "^0.4.0",
-    "@types/aws-lambda": "^8.10.164",
-    "graphql": "^16.14.2",
-    "tsx": "^4.23.15",
+    "@types/aws-lambda": "^8.10.165",
+    "graphql": "^16.15.0",
+    "tsx": "^4.23.16",
     "vitest": "^4.1.6"
   }
 }

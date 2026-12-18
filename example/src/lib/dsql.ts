@@ -11,16 +11,17 @@ import * as schema from "../../generated/dsqlbase/schema";
 const session = createPgLiteSession(new PGlite("memory://"));
 
 /**
- * Enforcing, as a request handler's client should be: a tenant table is reachable only through a client scoped to the
- * caller (`userDb`, `vendorDb`, `callerDb` in `./claims`), which fills the claims on writes and filters by them on reads.
+ * Policed, as a request handler's client should be: the generated row policies hide every tenant row unless a client
+ * derived with the caller's claims (`userDb`, `vendorDb`, `callerDb` in `./claims`) matches it. Inserts fill the claim
+ * columns from the same claims.
  */
 export const dsql = createClient({ session, schema });
 
 /**
- * Unscoped, for reads meant to cross tenants: public search and product stats, and test setup. Inserting still needs
- * claims (`dsql.$identityClaims(...)`), since nothing else can fill them.
+ * Bypasses the row policies, for reads meant to cross tenants: public search and product stats, and test setup.
+ * Inserting still needs claims (`dsqlUnscoped.$withClaims(...)`), since nothing else fills the claim columns.
  */
-export const dsqlUnscoped = createClient({ session, schema, tenancy: { enforce: false } });
+export const dsqlUnscoped = createClient({ session, schema, policies: { bypass: true } });
 
 export const migrate = async () => {
   const runner = createMigrationRunner(session);

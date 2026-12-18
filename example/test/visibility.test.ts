@@ -230,7 +230,7 @@ describe("field visibility", () => {
         return: true as const,
       });
 
-      await dsql.categories.update({ where: { id }, set: { lastImportId: job?.id } });
+      await dsql.categories.update({ key: { id }, set: { lastImportId: job?.id } });
 
       const row = await dsql.categories.findOne({ where: { id } });
       expect(row?.lastImportId).toBe(job?.id);

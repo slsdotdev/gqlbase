@@ -116,7 +116,7 @@ describe("global ids", () => {
   });
 
   it("returns null for a row that does not exist", async () => {
-    await dsql.categories.delete({ where: { id: childId } });
+    await dsql.categories.delete({ key: { id: childId } });
 
     const result = await execute<NodeResult>(NODE, { variables: { id: childId } });
 
@@ -133,7 +133,7 @@ describe("global ids", () => {
   it("does not reach a model outside the public schema", async () => {
     const job = await dsql.importJobs.create({
       data: { source: "legacy-csv", status: "SUCCEEDED", startedAt: new Date().toISOString() },
-      return: true as const,
+      return: true,
     });
 
     const result = await execute<NodeResult>(NODE, { variables: { id: job?.id ?? "" } });
@@ -201,13 +201,15 @@ describe("global ids", () => {
       expect(result.data?.node).toEqual({ __typename: "Integration", id, provider: "XERO" });
     });
 
-    it("rejects a caller without the scope's claim", async () => {
-      const result = await execute(NODE, {
+    it("returns null to a caller without the scope's claim", async () => {
+      const result = await execute<NodeResult>(NODE, {
         variables: { id: scheduleId },
         identity: cognitoIdentity(randomUUID()),
       });
 
-      expect(result.errors?.[0]?.message).toMatch(/Unauthorized/);
+      // The unset claim renders as NULL, which the isolation policy never matches.
+      expect(result.errors).toBeUndefined();
+      expect(result.data?.node).toBeNull();
     });
   });
 });
