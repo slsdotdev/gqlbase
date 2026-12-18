@@ -31,6 +31,17 @@ export type ScalarMode = "input" | "output";
 /**
  * The named types a generated file references, all imported from `schema.types.ts`.
  */
+/**
+ * The parts generated for each object and interface. `OwnFields`, `Relations` and `Full` are the schema types'; `Source` is the resolver
+ * types' parent value.
+ */
+export type TypePart = "OwnFields" | "Relations" | "Full" | "Source";
+
+/**
+ * The name of a generated part of a type: `Product$OwnFields`. GraphQL names cannot hold `$`, so no schema type can declare it.
+ */
+export const getTypePartName = (name: string, part: TypePart) => `${name}$${part}`;
+
 export interface TypeReferences {
   imports: Set<string>;
 }
@@ -62,14 +73,14 @@ export abstract class TypesGeneratorBase extends TransformerPluginBase {
   }
 
   /**
-   * The name of the schema types' part of an object or interface that holds its fields, without relations: `<Type>OwnFields`.
+   * The name of the schema types' part of an object or interface that holds its fields, without relations: `<Type>$OwnFields`.
    */
   protected _getOwnFieldsTypeName(name: string) {
-    return `${name}OwnFields`;
+    return getTypePartName(name, "OwnFields");
   }
 
   /**
-   * The TypeScript name an object or interface is referenced by: the schema types' `<Type>OwnFields`, its own fields. Generators override
+   * The TypeScript name an object or interface is referenced by: the schema types' `<Type>$OwnFields`, its own fields. Generators override
    * it to reference another part.
    */
   protected _getObjectTypeName(name: string): string {

@@ -1,34 +1,20 @@
-import { type FieldNode } from "@gqlbase/core/definition";
 import { TransformerPluginExecutionError } from "@gqlbase/shared/errors";
+import { type ResolverTypesOptions } from "@gqlbase/core/plugins";
 
 export type AppSyncAuthorizationMode = "cognito" | "iam" | "oidc" | "apiKey" | "lambda";
 
-export interface MiddyAppSyncGraphQLPluginOptions {
+export interface MiddyAppSyncGraphQLPluginOptions extends ResolverTypesOptions {
   /**
    * Allowed authorization modes for your AppSync GraphQL API.
    * It will narrow down the identity types in the generated definition.
    */
   authorizationModes?: AppSyncAuthorizationMode[];
-
-  /**
-   * Which fields get a resolver typing in `Definition`:
-   * - `"declared"`: fields that have their own resolver: operation fields, relation fields and `@computed` fields;
-   * - `"all"`: every public field.
-   *
-   * A typing only lets a resolver be written. The fields a parent's resolver may leave out are the same in both modes.
-   * @default "declared"
-   */
-  resolvers?: "declared" | "all";
-}
-
-export enum MiddyAppSyncDirective {
-  COMPUTED = "computed",
 }
 
 /**
- * A `@computed` field has its own resolver, so the parent's resolver may leave it out.
+ * `@computed` is shared by every resolver types plugin; these names are kept for existing imports.
  */
-export const isComputed = (field: FieldNode) => field.hasDirective(MiddyAppSyncDirective.COMPUTED);
+export { ResolverDirective as MiddyAppSyncDirective, isComputed } from "@gqlbase/core/plugins";
 
 export const getAuthModeIdentityType = (mode: AppSyncAuthorizationMode): string => {
   switch (mode) {

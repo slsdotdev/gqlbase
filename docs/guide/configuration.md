@@ -101,6 +101,7 @@ The core plugins and their helpers (`isModel`, `isRelationField`, `isSemanticNul
 | `schema.types.ts` | `ModelTypesGeneratorPlugin`: support types that match `schema.graphql` (see [Schema types](#schema-types)). Capability plugins build on them. |
 | `appsync/schema.graphql` | `AppSyncSchemaGeneratorPlugin` |
 | `appsync/middy-appsync.types.ts` | `MiddyAppSyncGraphQLPlugin` |
+| `yoga/resolvers.ts`, `yoga/scalars.ts` | `GraphQLYogaPlugin` |
 | `zod/schema.validators.ts` | `ZodSchemaGeneratorPlugin` (`fileName` option) |
 | `dsqlbase/schema.ts` | `DsqlBaseSchemaGeneratorPlugin` |
 
@@ -130,26 +131,39 @@ export type Scalars = {
   ID: { input: string; output: string };
   AWSJSON: { input: string; output: Record<string, unknown> };
 };
-export type PostOwnFields = { id: Scalars["ID"]["output"]; title: Scalars["String"]["output"]; price: MoneyFull; authorId?: Maybe<Scalars["ID"]["output"]> };
-export type PostRelations = { author?: Maybe<AuthorFull> };
-export type PostFull = PostOwnFields & PostRelations;
-export type FeedItem = AuthorFull | PostFull;
+export type Post$OwnFields = { id: Scalars["ID"]["output"]; title: Scalars["String"]["output"]; price: Money$Full; authorId?: Maybe<Scalars["ID"]["output"]> };
+export type Post$Relations = { author?: Maybe<Author$Full> };
+export type Post$Full = Post$OwnFields & Post$Relations;
+export type FeedItem = Author$Full | Post$Full;
 ```
 
 - **Every object and interface has three parts:**
-  - `<Type>OwnFields`: its fields, without relations;
-  - `<Type>Relations`: its relations, all optional, since each has its own resolver;
-  - `<Type>Full`: both.
+  - `<Type>$OwnFields`: its fields, without relations;
+  - `<Type>$Relations`: its relations, all optional, since each has its own resolver;
+  - `<Type>$Full`: both.
 
-  Types without relations get the same three parts (an empty `<Type>Relations`). There is no type under the bare name. Fields reference the `Full` part of other types.
+  Types without relations get the same three parts (an empty `<Type>$Relations`). There is no type under the bare name. Fields reference the `$Full` part of other types.
 - **`Scalars`** maps every built-in scalar and every scalar the schema types use to its `input` and `output` type, from its [type hint](./scalars.md#type-hints). Fields read `output` and input fields read `input`.
-- Unions, inputs and enums keep their name. A union is a union of its members' `Full` parts.
+- Unions, inputs and enums keep their name. A union is a union of its members' `$Full` parts.
 - **There is no `__typename`.** It is a resolver concern (see [AppSync types](./appsync.md#appsync-types)).
-- A schema type named like a generated one (`PostFull`, `Scalars`, `Maybe`) throws.
+- The parts are named `<Type>$<Part>`. GraphQL names cannot hold `$`, so no schema type clashes with a part: `type PostFull` is allowed next to `Post$Full`. A schema type named `Scalars` or `Maybe` throws.
 
-The stored outputs reference `<Type>OwnFields`: an object column in dsqlbase holds the stored shape, hidden fields included, without relations. The AppSync resolver types omit the hidden fields from it (see [AppSync types](./appsync.md#appsync-types)).
+The stored outputs reference `<Type>$OwnFields`: an object column in dsqlbase holds the stored shape, hidden fields included, without relations. The AppSync resolver types omit the hidden fields from it (see [AppSync types](./appsync.md#appsync-types)).
 
 `createTransformer` takes the [transformer options](#transformer-options) at the top level, next to `plugins`, with the same defaults. `transform()` returns `{ schema, files }` merged with whatever each plugin's `output()` returns (`schemaTypes` holds the content of `schema.types.ts`). Nothing is written to disk; the CLI does that.
+
+## Migrating generated part names
+
+The per-type parts of the generated types are renamed from `<Type><Part>` to `<Type>$<Part>`, so a schema type can no longer clash with them (`enum ProductSource` beside a `Product` model used to throw):
+
+| Before | After |
+| --- | --- |
+| `PostOwnFields` | `Post$OwnFields` |
+| `PostRelations` | `Post$Relations` |
+| `PostFull` | `Post$Full` |
+| `PostSource` (AppSync resolver types) | `Post$Source` |
+
+Rename the imports in your code; a find-and-replace on each suffix is enough. Schema types that were renamed to avoid a clash can take their names back.
 
 ## Migrating to dsqlbase 0.3
 

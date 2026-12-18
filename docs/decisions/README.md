@@ -22,6 +22,8 @@ These are accepted design decisions, numbered in the order they were accepted. A
 | [0012](./0012-shared-keys-forced-nullability-guid-as-id.md) | Shared relation keys follow `@belongsTo`, `semanticNullability: "force"`, `GUID` printed as `ID` | 2026-10-14 | accepted |
 | [0013](./0013-schema-types-declared-shape.md) | Schema types and Zod row schemas describe the declared schema | 2026-10-23 | accepted |
 | [0014](./0014-dsqlbase-0-3-policies-and-unions.md) | dsqlbase 0.3: tenancy as row policies, a union per interface and union, no embedded objects | 2026-12-18 | accepted |
+| [0015](./0015-type-part-names.md) | Generated type parts are named `<Type>$<Part>` | 2026-12-18 | accepted |
+| [0016](./0016-yoga-resolvers.md) | graphql-yoga resolver builders | 2026-12-18 | accepted |
 
 ## Template
 

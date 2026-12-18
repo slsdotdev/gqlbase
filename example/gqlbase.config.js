@@ -2,6 +2,7 @@ import { defineConfig } from "@gqlbase/cli/config";
 import { appsyncPreset } from "@gqlbase/plugins";
 import { zodSchemaGeneratorPlugin } from "@gqlbase/plugins/zod";
 import { dsqlbase } from "@gqlbase/plugins/dsql";
+import { graphQLYogaPlugin } from "@gqlbase/plugins/yoga";
 
 export default defineConfig({
   source: "src/schema",
@@ -35,5 +36,7 @@ export default defineConfig({
       },
     }),
     dsqlbase(),
+    // The same schema served by graphql-yoga (test/yoga.test.ts). Currency is validated as ISO 4217, as Zod does.
+    graphQLYogaPlugin({ scalars: { Currency: "CurrencyResolver" } }),
   ],
 });

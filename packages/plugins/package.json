@@ -1,6 +1,6 @@
 {
   "name": "@gqlbase/plugins",
-  "description": "Code generators for gqlbase: AppSync schema and resolver types, Zod validators and the dsqlbase schema.",
+  "description": "Code generators for gqlbase: AppSync schema and resolver types, graphql-yoga resolvers, Zod validators and the dsqlbase schema.",
   "version": "0.4.0",
   "sideEffects": false,
   "type": "module",

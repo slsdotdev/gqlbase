@@ -8,7 +8,7 @@ import { dsqlbase } from "gqlbase/plugins/dsql";
 plugins: [dsqlbase()];
 ```
 
-`dsqlbase(options)` returns `[dsqlBaseUtilsPlugin(), dsqlbaseSchemaGeneratorPlugin(options)]`. `DsqlBaseUtilsPlugin` (`packages/plugins/src/dsql/DsqlBaseUtilsPlugin/DsqlBaseUtilsPlugin.ts`) declares the [table directives](#indexes-and-unique-constraints) and the [column defaults](#column-defaults). The generator is `DsqlBaseSchemaGeneratorPlugin` (`packages/plugins/src/dsql/DsqlBaseSchemaGeneratorPlugin/DsqlBaseSchemaGeneratorPlugin.ts`). It writes `dsqlbase/schema.ts`, which imports builders from `dsqlbase/schema` and the types of object and list columns from `../schema.types.js` (`<Type>OwnFields`, the stored shape without relations, `@serverOnly` members included), and re-exports those types. The schema types export every column type, `@serverOnly` objects included.
+`dsqlbase(options)` returns `[dsqlBaseUtilsPlugin(), dsqlbaseSchemaGeneratorPlugin(options)]`. `DsqlBaseUtilsPlugin` (`packages/plugins/src/dsql/DsqlBaseUtilsPlugin/DsqlBaseUtilsPlugin.ts`) declares the [table directives](#indexes-and-unique-constraints) and the [column defaults](#column-defaults). The generator is `DsqlBaseSchemaGeneratorPlugin` (`packages/plugins/src/dsql/DsqlBaseSchemaGeneratorPlugin/DsqlBaseSchemaGeneratorPlugin.ts`). It writes `dsqlbase/schema.ts`, which imports builders from `dsqlbase/schema` and the types of object and list columns from `../schema.types.js` (`<Type>$OwnFields`, the stored shape without relations, `@serverOnly` members included), and re-exports those types. The schema types export every column type, `@serverOnly` objects included.
 
 ## Options
 
@@ -52,8 +52,8 @@ type Post @model {
 
 ```ts
 import { $enum, table, uuid, text, array, record, hasMany, belongsTo, relations } from "dsqlbase/schema";
-import { type AddressOwnFields } from "../schema.types.js";
-export type { AddressOwnFields } from "../schema.types.js";
+import { type Address$OwnFields } from "../schema.types.js";
+export type { Address$OwnFields } from "../schema.types.js";
 
 export const statusEnum = $enum("status_enum", ["OPEN", "CLOSED"]);
 
@@ -62,7 +62,7 @@ export const users = table("users", {
   name: text("name").notNull(),
   status: statusEnum.column("status"),
   tags: array("tags").$type<string[]>(),
-  address: record("address").$type<AddressOwnFields>(),
+  address: record("address").$type<Address$OwnFields>(),
 }).meta({ __typename: "User" as const });
 
 export const posts = table("posts", {

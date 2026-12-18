@@ -18,7 +18,7 @@ The repo is an npm workspaces monorepo orchestrated by Turborepo. All published 
 
 Dependency direction is `shared ← core ← plugins`, with `cli` depending on `core` and `shared`. `cli` does not depend on `plugins`: the user's config imports the plugins and passes factories in.
 
-**Plugin dependency rule.** The core plugins are always registered, so any plugin may rely on the definitions they add and import their helpers from `@gqlbase/core/plugins`. A plugin must not depend on an optional plugin (anything in `@gqlbase/plugins`), because a config can leave it out. Optional plugins therefore never import each other; a helper two of them need belongs in core.
+**Plugin dependency rule.** The core plugins are always registered, so any plugin may rely on the definitions they add and import their helpers from `@gqlbase/core/plugins`. A plugin must not depend on an optional plugin (anything in `@gqlbase/plugins`), because a config can leave it out. Optional plugins therefore never import each other; a helper two of them need belongs in core. The resolver types of `MiddyAppSyncGraphQLPlugin` and `GraphQLYogaPlugin` share `ResolverTypesGeneratorBase` and `@computed` from `@gqlbase/core/plugins` for that reason.
 
 Each package exposes subpaths through `"./*": "./dist/*/index.js"`, for example `@gqlbase/core/definition`, `@gqlbase/plugins/zod` and `@gqlbase/shared/errors`. A new subpath is therefore a new directory with an `index.ts`.
 
@@ -29,6 +29,7 @@ Each package exposes subpaths through `"./*": "./dist/*/index.js"`, for example 
 | `appsync/` | `AppSyncUtilsPlugin`, `AppSyncSchemaGeneratorPlugin`, `MiddyAppSyncGraphQLPlugin`, `AppSyncDynamoDBFilterPlugin` | `appsyncPreset()` |
 | `zod/` | `ZodSchemaGeneratorPlugin` | `@gqlbase/plugins/zod` |
 | `dsql/` | `DsqlBaseUtilsPlugin`, `DsqlBaseSchemaGeneratorPlugin` | `@gqlbase/plugins/dsql` |
+| `yoga/` | `GraphQLYogaPlugin` | `@gqlbase/plugins/yoga` |
 
 The root `packages/plugins/src/index.ts` exports only the appsync preset. Each plugin's options, directives and output are covered in the [guide](../guide/README.md).
 

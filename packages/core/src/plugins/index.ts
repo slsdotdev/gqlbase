@@ -17,4 +17,5 @@ export * from "./NodeInterfacePlugin/index.js";
 export * from "./SchemaGeneratorPlugin/index.js";
 export * from "./ModelTypesGeneratorPlugin/index.js";
 export * from "./TypesGeneratorBase/index.js";
+export * from "./ResolverTypesGeneratorBase/index.js";
 export * from "./ConnectionPlugin/index.js";

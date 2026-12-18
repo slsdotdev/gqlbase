@@ -17,8 +17,11 @@
     "@dsqlbase/core": "^0.3.0",
     "@dsqlbase/migration": "^0.3.0",
     "@electric-sql/pglite": "^0.6.3",
+    "@graphql-tools/merge": "^10.0.10",
     "@middy-appsync/graphql": "^0.1.5",
     "dsqlbase": "^0.3.0",
+    "graphql-scalars": "^2.0.1",
+    "graphql-yoga": "^6.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

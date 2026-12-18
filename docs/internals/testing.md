@@ -74,7 +74,7 @@ The end-to-end suite checks what gqlbase promises users: that an API built on th
 `npm test -w example` (and therefore `npm test`) does three things:
 
 1. **Generates** the artifacts with the example config (`gqlbase`, writing `example/generated/`).
-2. **Typechecks** the example (`npm run typecheck -w example`, which is codegen plus `tsc --noEmit`). The resolvers are typed by the generated `appsync/middy-appsync.types.ts` and the generated dsqlbase schema, so a generated type that no longer fits real resolver code fails here.
+2. **Typechecks** the example (`npm run typecheck -w example`, which is codegen plus `tsc --noEmit`). The resolvers are typed by the generated `appsync/middy-appsync.types.ts` (`example/src/resolvers/`), `yoga/resolvers.ts` (`example/src/yoga/`) and the generated dsqlbase schema, so a generated type that no longer fits real resolver code fails here.
 3. **Runs the specs** (`vitest run`, `example/vitest.config.ts`).
 
 ### How an operation runs
@@ -85,6 +85,10 @@ AppSync cannot run locally, so `example/test/appsync.ts` stands in for it:
 - `execute(source, { variables, identity })` validates the operation and walks the selection like AppSync would. `cognitoIdentity(sub, groups, claims)` builds a Cognito identity; `claims` adds token claims such as `custom:vendor_id`, which the example's tenancy resolvers read (`example/src/lib/claims.ts`).
 - Each field that has a resolver in `example/src/resolvers/` is sent to the example's middy router (`example/src/index.ts`) as an AppSync Lambda event, with `arguments`, `source`, `identity`, `info` and `stash`. Every other field reads the property off its parent.
 - A resolver error comes back as a GraphQL error with `extensions.errorType`. The router masks errors that are not middy `GraphQLError`s as `InternalServerError`, with a generic message.
+
+### graphql-yoga
+
+`example/test/yoga.test.ts` serves the client schema (`example/generated/schema.graphql`) with graphql-yoga and the resolvers in `example/src/yoga/`, written with the generated builders, and sends operations through `yoga.fetch`. Subscriptions are read over SSE (`accept: text/event-stream`), not through graphql's `subscribe`: the test and graphql-yoga would load different copies of `graphql` (its ESM and CJS builds), and graphql-js rejects a schema from the other copy. `example/test/yoga.types.ts` holds the compile-time checks: each `@ts-expect-error` marks a call the builders must reject.
 
 ### Database
 
