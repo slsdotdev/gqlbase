@@ -45,7 +45,7 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "graphql": "^16.15.0"
+    "graphql": "^16 || ^17"
   },
   "dependencies": {
     "picocolors": "^1.1.1",
