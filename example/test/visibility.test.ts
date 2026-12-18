@@ -59,8 +59,8 @@ describe("field visibility", () => {
       });
       const updated = await execute(UPDATE, { variables: { input: { id, isArchived: true } } });
 
-      expect(created.errors?.[0]?.message).toMatch(/"isArchived" is not defined/);
-      expect(updated.errors?.[0]?.message).toMatch(/"isArchived" is not defined/);
+      expect(created.errors?.[0]?.message).toMatch(/not to include unknown field "isArchived"/);
+      expect(updated.errors?.[0]?.message).toMatch(/not to include unknown field "isArchived"/);
     });
   });
 
@@ -88,8 +88,8 @@ describe("field visibility", () => {
         variables: { input: { id, deletedAt: new Date().toISOString() } },
       });
 
-      expect(created.errors?.[0]?.message).toMatch(/"deletedAt" is not defined/);
-      expect(updated.errors?.[0]?.message).toMatch(/"deletedAt" is not defined/);
+      expect(created.errors?.[0]?.message).toMatch(/not to include unknown field "deletedAt"/);
+      expect(updated.errors?.[0]?.message).toMatch(/not to include unknown field "deletedAt"/);
     });
   });
 
@@ -148,9 +148,7 @@ describe("field visibility", () => {
         { variables: { filter: { importRef: { eq: "legacy-7" } } } }
       );
 
-      expect(result.errors?.[0]?.message).toMatch(
-        /"importRef" is not defined by type "CategoryFilterInput"/
-      );
+      expect(result.errors?.[0]?.message).toMatch(/not to include unknown field "importRef"/);
     });
   });
 
@@ -168,7 +166,7 @@ describe("field visibility", () => {
       );
 
       expect(result.errors?.map((error) => error.message).join("\n")).toMatch(
-        /"reviewCount" is not defined/
+        /not to include unknown field "reviewCount"/
       );
     });
   });

@@ -2,7 +2,7 @@ import { ConstArgumentNode, ConstValueNode, Kind } from "graphql";
 import { ValueNode } from "./ValueNode.js";
 
 export class ArgumentNode {
-  kind: Kind.ARGUMENT = Kind.ARGUMENT;
+  readonly kind = Kind.ARGUMENT;
   name: string;
   value: ConstValueNode;
 
