@@ -1,5 +1,16 @@
 # @gqlbase/cli
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [a79c715]
+- Updated dependencies [bc22ab2]
+- Updated dependencies [d9cb114]
+- Updated dependencies [d9cb114]
+  - @gqlbase/core@0.5.0
+  - @gqlbase/shared@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes
